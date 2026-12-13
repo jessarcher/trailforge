@@ -98,9 +98,9 @@ func _ready():
 	dust.gravity = Vector3.DOWN*9.81
 	add_child(dust)
 
-func mount(world, index: int, colours: Array):
-	var changed: bool = model.spec!=Model.BIKES[index]
-	model.configure(index,colours)
+func mount(world, index: int, colours: Array, person := 0, fit := 1):
+	var changed: bool = model.spec!=Model.BIKES[index] or model.fit!=fit
+	model.configure(index,colours,person,fit)
 	axle = model.half_base*model.factor
 	radius = model.radius*model.factor
 	chase.environment = world.eye.environment
@@ -281,14 +281,20 @@ func touchdown(grade: float):
 	elif absf(spin)>0.1 and (absf(error)>0.93 or absf(spin_rate)>4.0 and absf(error)>0.53):
 		crash("Missed the rotation")
 	if crashed: return
-	# Touching down partway through a whip scrubs speed as the tyres
-	# recover lateral grip. Preserve the incoming velocity in world space.
-	if absf(whip)>0.01:
-		yaw += whip
-		var velocity := Vector2(speed,slip).rotated(whip)
+	# Let the tyres straighten a small whip without changing the line.
+	# On larger landings preserve both world velocity and camera bearing
+	# while the remaining skid gradually brings the chase view around.
+	var redirect := signf(whip)*maxf(0,absf(whip)-deg_to_rad(10))
+	if redirect!=0:
+		yaw += redirect
+		drift_view += redirect
+		var velocity := Vector2(speed,slip).rotated(redirect)
 		speed = velocity.x
 		slip = velocity.y
-		whip = 0
+		whip -= redirect
+	speed *= 1.0-0.14*whip*whip
+	steer_angle = 0
+	steer_impulse = 0
 	if turns!=0 or max_whip>0.53:
 		trick = "Backflip" if turns>0 else "Front flip"
 		if absi(turns)>1: trick += " ×%d" % absi(turns)
@@ -396,7 +402,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 				safe_position = position
 				safe_yaw = yaw
 		spin = move_toward(spin,0,STEP*5)
-		whip = move_toward(whip,0,STEP*6)
+		whip = move_toward(whip,0,STEP*1.55)
 		air_time = 0
 		if contact[1] and not braking:
 			# Power-limited pedalling at speed, with a slight cadence pulse.
@@ -476,7 +482,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 	# Track the line of travel during a slide so the rider can see the
 	# rear step out and aim at the exit while countersteering.
 	var offset := atan2(slip,maxf(2,speed)) if on_ground and speed>0 else 0.0
-	drift_view = lerpf(drift_view,offset,STEP*9)
+	drift_view = move_toward(drift_view,offset,STEP*minf(1.65,9*absf(offset-drift_view)))
 	lift += STEP*(support-GRAVITY-(pump_load+preload_amount*3.4 if on_ground else 0.0))
 	speed += STEP*(thrust+drive)
 	# No speed limiter. The trail gradient, available power, rolling
@@ -526,14 +532,20 @@ func corner(steering: float, bank: float, front_share: float) -> float:
 	# Rotating wheels resist rapid roll changes. Start the lean with
 	# a short opposite steering input, then steer into the turn.
 	gyro = (absf(rolling.x)+absf(rolling.y))*radius*0.042
-	var counter := (steering-clampf(lean*1.45,-1,1))*smoothstep(2,9,speed)
+	# Lean is a response to steering, never a new steering command.
+	# When input ends, the simulated bars centre immediately. Visual
+	# bars and roll continue to settle independently.
+	var counter := (steering-clampf(lean*1.45,-1,1))*smoothstep(2,9,speed) if steering!=0 else 0.0
 	var steer_target := steering*(0.54+0.18*trail)-counter*0.17
 	if steering!=previous_steering:
 		steer_impulse = 0.026 if steering!=0 else 0.0
 		previous_steering = steering
 	steer_impulse = maxf(0,steer_impulse-STEP)
 	if steer_impulse>0 and absf(counter)>0.8: steer_target = -counter*0.025
-	steer_angle = move_toward(steer_angle,steer_target,STEP*4.6/(1+gyro))
+	if steering==0:
+		steer_angle = 0
+	else:
+		steer_angle = move_toward(steer_angle,steer_target,STEP*4.6/(1+gyro))
 	var request := speed*tan(steer_angle)/(2*axle)
 	var grip := clampf(9.5*lerpf(tyre_grip.y,tyre_grip.x,front_share)+signf(steer_angle)*bank*8,3,18)
 	var limit := minf(2.45,grip/maxf(1,absf(speed)))
@@ -580,14 +592,14 @@ func update_pose(world):
 	var fold := clampf(0.5*squat-2.4*rider.offset.y+landing+0.08*pressure.x,0,1.1)
 	model.steer(bar_angle)
 	model.pose(compression.x,compression.y,crank,0,clampf(rider.offset.z*4.1+pull*0.55-0.19*pressure.x,-1,1),
-		fold,0,counterlean,gaze,whip)
+		fold,0,counterlean,gaze,whip,speed)
 	var behind := Vector3.BACK.rotated(Vector3.UP,yaw-drift_view)
 	# Look down a steep run rather than at the horizon. Average several
 	# metres to avoid snapping the camera over a short feature.
 	var descent := clampf((world.elevation(position+behind*4)-world.elevation(position-behind*4))/8,0,0.52)
 	var target := position+Vector3.UP*(0.72-descent*1.35)-behind*1.3
 	var cam := position+(behind*3.85+Vector3.UP*(2.05+descent*3.5))*lerpf(0.66,1,model.factor)
-	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw)*camera_side*model.factor
+	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw-drift_view)*camera_side*model.factor
 	# Lift the chase camera over the feature just ridden.
 	for j in range(1,9):
 		var t := j/8.0

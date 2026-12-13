@@ -835,10 +835,10 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	bob_amplitude = move_toward(bob_amplitude,peak if walking else 0.0,dt*0.5)
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
-func start_ride(index: int, colours: Array):
+func start_ride(index: int, colours: Array, person := 0, fit := 1):
 	timber.equip(false)
 	controls.clear_latches()
-	bike.mount(self,index,colours)
+	bike.mount(self,index,colours,person,fit)
 	shovel.hide()
 	worker.hide()
 	wire.clear_surfaces()

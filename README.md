@@ -42,11 +42,13 @@ The game keeps trails, harvested trees, logs and undo history separately for eac
 
 Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and tilt the bike. Double-click to reset the view. Pick a preset and select **Spawn and ride**, or change the frame, accent, rims, helmet and jersey individually. Switching presets loads the new bike's default colours. You'll start where you're standing, facing the same way.
 
-![Polygon Siskiu T7 and individual colour controls](docs/garage.png)
+Choose a male or female rider, then choose the height and frame size. Each rider has a matching jersey and handlebar number plate. The jersey colour also changes the accents on the sleeves, gloves, trousers and helmet. Either rider can use S (163 cm), M (174 cm) or L (185 cm). The Tiny Baby Bike uses mini sizes of 88, 95 and 102 cm. The garage remembers the last size you applied for each rider. Changing size adjusts wheelbase, saddle, reach, bars and cranks while keeping the preset’s wheel diameter.
+
+![Polygon Siskiu T7, rider fit and individual colour controls](docs/garage.png)
 
 | Preset | Wheels | Suspension |
 | --- | --- | --- |
-| Polygon Siskiu T7 (2024, small) | 27.5″ | Full |
+| Polygon Siskiu T7 (2024) | 27.5″ | Full |
 | Trek Marlin 7 | 29″ | Hardtail |
 | Santa Cruz V10 | 29″ | Full, long travel |
 | Polygon Trid ZZ | 26″ | Full, short travel |
@@ -55,7 +57,7 @@ Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and til
 
 These are stylised interpretations. The game simulates tyre contact and suspension at 240 steps per second. Wheelbase affects turn radius, weight transfer changes brake traction and pedalling gives less acceleration at high speed. Each wheel spins independently when the bike is airborne or skidding. Bikes have no fixed top speed. Pedalling power tapers with speed, and drag increases. The CUBE motor's assist cutoff only affects the extra motor power.
 
-Grass, loose soil, dug ground, compacted dirt and timber have different traction and rolling resistance. Braking and cornering share each tyre's grip. The rider's sprung mass loads the bars and pedals, and wheel spin resists sudden changes of lean. The steering model briefly counter-steers into fast turns. Tyre width, bank angle, compression and rebound affect contact with the trail.
+Grass, loose soil, dug ground, compacted dirt and timber have different traction and rolling resistance. Braking and cornering share each tyre's grip. The rider's sprung mass loads the bars and pedals, and wheel spin resists sudden changes of lean. The steering model briefly counter-steers into fast turns. Releasing the steering keys centres the steering while the rider eases upright. Tyre width, bank angle, compression and rebound affect contact with the trail.
 
 ![Counter-lean and outside pedal position during a turn](docs/cornering.png)
 
@@ -68,7 +70,7 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 - Hold **Ctrl** as you enter a roller, then release on the downslope to pump.
 - **Hold Space** to compress on the bike. **Release** just before leaving the lip to hop. The load meter fills in about 0.36 seconds and stays full while held on the ground. A quick tap gives a smaller hop. Wheel bindings always give the small hop.
 - In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Start a flip in the first third of a second after takeoff with **W** for a front flip or **S** for a backflip. Late inputs only trim your pitch. Braking a spinning wheel in the air nudges the nose down. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Aim for about 1.5 seconds of airtime. Start letting go around 320° so the remaining momentum carries you into the landing. Flat-ground hops only give enough time for small tweaks.
-- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls, tree strikes and hitting the map edge at speed can throw you off. Landing a little sideways costs speed. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
+- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls, tree strikes and hitting the map edge at speed can throw you off. Up to 10° sideways, the tyres straighten out along the original line. On bigger whips the chase camera follows the slide smoothly as grip returns. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
 ## Build trails with the free camera

@@ -90,7 +90,11 @@ func run():
 	print("Uncapped descent, grip and late rotation: ",physics19)
 	var forestry := check_forestry(game)
 	print("Maps, tools, inventory, deck, HUD and tree impact: ",forestry)
-	ok = ok and physics19 and forestry
+	var fit := check_fit(game)
+	print("Rider fit, cockpit and pedal contact: ",fit)
+	var tracking := check_straight_and_landing(game)
+	print("Straight tracking and chase camera on landing: ",tracking)
+	ok = ok and physics19 and forestry and fit and tracking
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -870,4 +874,81 @@ func check_forestry(game) -> bool:
 	if timber.logs!=4 or not game.planks.is_empty() or game.elevation(p)>=deck: return false
 	game.reset_map()
 	if timber.logs or not timber.trunks[0].visible: return false
+	return true
+
+func check_fit(game) -> bool:
+	var menu = game.pause_menu
+	menu.open()
+	menu.open_garage()
+	for index in menu.presets.item_count:
+		menu.presets.select(index)
+		menu.presets.item_selected.emit(index)
+		for person in 2:
+			menu.rider_choice.select(person)
+			menu.rider_choice.item_selected.emit(person)
+			var previous := 0.0
+			for fit in 3:
+				menu.size_choice.select(fit)
+				menu.size_choice.item_selected.emit(fit)
+				var model = menu.preview.bike
+				if model.rider_id!=person or model.fit!=fit or model.spec!=model.BIKES[index]: return false
+				if not is_equal_approx(2*model.radius*model.factor,model.spec.wheel*0.0254): return false
+				if model.half_base<=previous: return false
+				if model.prints.size()!=2 or is_instance_valid(model.braid)!=(person==1): return false
+				if model.prints[0].get_shader_parameter("pattern_offset")!=person*0.5: return false
+				var colours: Array = menu.bike_colours()
+				colours[4] = Color.CORAL
+				var original_frame = model.frame
+				model.configure(index,colours,person,fit)
+				if original_frame!=model.frame: return false
+				for ink in model.prints:
+					if ink.get_shader_parameter("dye")!=Color.CORAL: return false
+				menu.refresh_bike()
+				previous = model.half_base
+				model.steer(0.19)
+				model.pose(0.04,0.02,0.8,0,0.25,0.4,0,0.16)
+				for j in 2:
+					var grip: Vector3 = model.bars_pivot.global_transform*(model.grips+Vector3.RIGHT*(j*2-1)*model.grip_offset)
+					var pedal: Vector3 = model.frame.global_transform*(model.platforms[j].position+Vector3.UP*0.058)
+					if grip.distance_to(model.arms[j*4+3].global_position)>0.001: return false
+					if pedal.distance_to(model.boots[j].global_position)>0.001: return false
+	menu.start_ride()
+	var active = game.bike.model
+	if active.fit!=2 or active.rider_id!=1 or not is_equal_approx(game.bike.axle,active.half_base*active.factor): return false
+	game.stop_ride()
+	return true
+
+func check_straight_and_landing(game) -> bool:
+	var track := Track.new()
+	var bike = game.bike
+	game.start_ride(0,game.pause_menu.bike_colours())
+	for speed in [6,11,17,23]:
+		bike.yaw = 0
+		bike.position = Vector3.ZERO
+		bike.reset_motion(track)
+		bike.advance(track,0.5,0,0,false)
+		bike.speed = speed
+		bike.advance(track,0.38,0,1,false)
+		var heading: float = bike.yaw
+		bike.advance(track,2,0,0,false)
+		if bike.crashed or absf(heading)<0.01 or absf(bike.yaw-heading)>0.001: return false
+	for fps in [30,60,120]:
+		for angle in [5,-12,30]:
+			bike.yaw = 0
+			bike.position = Vector3.ZERO
+			bike.reset_motion(track)
+			bike.speed = 10
+			bike.on_ground = false
+			bike.contact = [false,false]
+			bike.lift = -2
+			bike.whip = deg_to_rad(angle)
+			bike.update_pose(track)
+			var offset: Vector3 = bike.chase.position-bike.position
+			bike.advance(track,1.0/fps,0,0,false)
+			if not bike.on_ground or bike.crashed: return false
+			if offset.distance_to(bike.chase.position-bike.position)>2.0/fps: return false
+			if angle==5 and absf(bike.yaw)>0.001: return false
+			bike.advance(track,2,0,0,false)
+			if absf(bike.drift_view)>0.02 or absf(bike.whip)>0.01: return false
+	game.stop_ride()
 	return true

@@ -1,7 +1,7 @@
 extends TextureRect
 
 const BikeModel = preload("res://bike_model.gd")
-const PANEL_SIZE := Vector2i(400,270)
+const PANEL_SIZE := Vector2i(470,288)
 const DEFAULT_ORBIT := Vector2(0.31,0.165)
 var view := SubViewport.new()
 var lens := Camera3D.new()
@@ -35,10 +35,10 @@ func _ready():
 		view.add_child(light)
 	view.add_child(bike)
 
-func show_bike(index: int, colours: Array):
+func show_bike(index: int, colours: Array, person := 0, fit := 1):
 	# Allocate the larger render target only once the garage opens.
 	view.size = PANEL_SIZE*3
-	bike.configure(index,colours)
+	bike.configure(index,colours,person,fit)
 	bike.position.y = bike.radius*bike.factor-0.36
 	update_camera()
 
@@ -55,9 +55,10 @@ func _gui_input(event):
 		accept_event()
 
 func update_camera():
-	var centre := Vector3(0,0.56,0)
+	var centre := Vector3(0,0.52+0.04*(bike.fit-1),0)
+	if bike.factor<1: centre.y = 0.10
 	# Leave enough margin for the tyres when looking down the wheelbase.
-	lens.size = 2.06+0.42*absf(sin(orbit.x)*sin(orbit.y))
+	lens.size = (2.06+0.08*(bike.fit-1)+0.45*absf(sin(orbit.x)*sin(orbit.y)))*(0.58 if bike.factor<1 else 1.0)
 	lens.position = centre+4*Vector3(cos(orbit.x)*cos(orbit.y),sin(orbit.y),sin(orbit.x)*cos(orbit.y))
 	lens.look_at(centre)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE

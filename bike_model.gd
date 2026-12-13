@@ -2,7 +2,7 @@ extends Node3D
 
 # Stylised trail bikes. Geometry and travel are gameplay approximations in metres.
 const BIKES = [
-	{"title":"Polygon Siskiu T7  •  2024 S", "wheel":27.5, "base":1.15, "fork":0.15, "shock":0.14, "seat":0.55, "frame":"171b20", "trim":"f5f5ee"},
+	{"title":"Polygon Siskiu T7  •  2024", "wheel":27.5, "base":1.15, "fork":0.15, "shock":0.14, "seat":0.55, "frame":"171b20", "trim":"f5f5ee"},
 	{"title":"Trek Marlin 7", "wheel":29, "base":1.12, "fork":0.10, "shock":0.0, "seat":0.62, "frame":"17639c", "trim":"82e8ef"},
 	{"title":"Santa Cruz V10", "wheel":29, "base":1.28, "fork":0.20, "shock":0.208, "seat":0.48, "frame":"d74429", "trim":"ffbe55"},
 	{"title":"Polygon Trid ZZ", "wheel":26, "base":1.06, "fork":0.10, "shock":0.10, "seat":0.37, "frame":"694bab", "trim":"d8fa56"},
@@ -16,7 +16,10 @@ var trim := StandardMaterial3D.new()
 var rubber := StandardMaterial3D.new()
 var alloy := StandardMaterial3D.new()
 var jersey := StandardMaterial3D.new()
-var skin := StandardMaterial3D.new()
+const Hardware = preload("res://racing/hardware.gd")
+var stanchion := StandardMaterial3D.new()
+var decal := StandardMaterial3D.new()
+var spider: Node3D
 var spec: Dictionary
 var frame: Node3D
 var rider: Node3D
@@ -34,22 +37,50 @@ var grips := Vector3.ZERO
 var bars_pivot: Node3D
 var wheel_spin: Array[Node3D] = []
 var fabric := StandardMaterial3D.new()
-var lens := StandardMaterial3D.new()
+const Racer = preload("res://racing/rider.gd")
+const Shape = preload("res://racing/shape.gd")
+var lens := ShaderMaterial.new()
+var prints: Array[ShaderMaterial] = []
 var half_base: float
 var radius: float
 var factor: float
 
-func configure(index: int, colours: Array):
+# Fit changes the frame and cockpit, never the preset's rim diameter.
+const HEIGHTS := [163,174,185]
+const MINI_HEIGHTS := [88,95,102]
+var rider_id := 0
+var fit := 1
+var stature := 1.0
+var grip_offset := 0.32
+var crank_length := 0.17
+var shoulder_width := 0.18
+var hair := StandardMaterial3D.new()
+var webbing := StandardMaterial3D.new()
+var piping := StandardMaterial3D.new()
+var braid: Node3D
+
+func configure(index: int, colours: Array, person := 0, size_index := 1):
 	paint.albedo_color = colours[0]
 	trim.albedo_color = colours[1]
 	rim.albedo_color = colours[2]
 	helmet.albedo_color = colours[3]
 	jersey.albedo_color = colours[4]
-	if spec == BIKES[index]: return
+	for ink in prints:
+		ink.set_shader_parameter("dye",jersey.albedo_color)
+		ink.set_shader_parameter("accent",trim.albedo_color)
+	if spec == BIKES[index] and person==rider_id and size_index==fit: return
+	rider_id = person
+	fit = size_index
 	spec = BIKES[index]
 	factor = 12.0/27.5 if index==4 else 1.0
 	scale = Vector3.ONE*factor
-	half_base = spec.base*0.5/factor
+	var size_step := fit-1
+	var wheelbase: float = spec.base+size_step*(0.014 if index==4 else 0.032)
+	half_base = wheelbase*0.5/factor
+	stature = float(MINI_HEIGHTS[fit] if index==4 else HEIGHTS[fit])/(174*factor)
+	grip_offset = 0.32+size_step*0.012
+	crank_length = (0.091+size_step*0.005)/factor if index==4 else 0.17+size_step*0.005
+	shoulder_width = 0.168 if rider_id==1 else 0.19
 	radius = spec.wheel*0.0127/factor
 	for part in get_children(): part.free()
 	wheels.clear()
@@ -57,16 +88,18 @@ func configure(index: int, colours: Array):
 	legs.clear()
 	links.clear()
 	arms.clear()
+	prints.clear()
 	pads.clear()
 	boots.clear()
 	platforms.clear()
 	joints.clear()
+	braid = null
 	frame = Node3D.new()
 	add_child(frame)
 	rider = Node3D.new()
 	frame.add_child(rider)
 	build(index)
-	pose(0,0,0,0)
+	pose(0,0,PI/2,0)
 
 func tube(parent: Node3D, a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -166,20 +199,16 @@ func wheel(z: float):
 		ring(hub,side*0.026,radius-0.042,0.008,sidewall)
 		for i in 3:
 			var angle := i*TAU/3
-			var mark := Vector3(0.03*side,radius-0.034,0).rotated(Vector3.RIGHT,angle)
-			box(hub,mark,Vector3(0.003,0.009,0.057),trim).rotation.x = angle
-	for j in 24:
+			var mark := Vector3(0.031*side,radius-0.034,0).rotated(Vector3.RIGHT,angle)
+			box(hub,mark,Vector3(0.002,0.012,0.064),trim).rotation.x = angle
+	for j in 32:
 		var side := 1 if j%2 else -1
-		var spoke := Vector3(0,cos(j*TAU/24),sin(j*TAU/24))
-		tube(hub,Vector3.RIGHT*0.038*side+spoke.rotated(Vector3.RIGHT,side*1.2)*0.02,spoke*(radius-0.07),0.0016,alloy)
-		if j%4==0:
-			tube(hub,Vector3.LEFT*0.055,Vector3.LEFT*0.055+spoke*0.08,0.006,alloy)
-	if z>0:
-		for i in 5:
-			var cog := Vector3.RIGHT*(0.027+i*0.008)
-			tube(hub,cog,cog+Vector3.RIGHT*0.005,0.098-i*0.014,alloy)
-
-
+		var spoke := Vector3(0,cos(j*TAU/32),sin(j*TAU/32))
+		tube(hub,Vector3.RIGHT*0.038*side+spoke.rotated(Vector3.RIGHT,side*1.23)*0.029,spoke*(radius-0.079),0.0013,alloy)
+	Hardware.wheel(self,hub,z>0)
+	for s in [-1,1]:
+		tube(pivot,Vector3.RIGHT*0.062*s,Vector3.RIGHT*0.088*s,0.014,alloy)
+		tube(pivot,Vector3.RIGHT*0.088*s,Vector3.RIGHT*0.089*s,0.007,rubber)
 	tube(hub,Vector3.LEFT*0.06,Vector3.RIGHT*0.06,0.023,rubber)
 	ring(hub,-0.055,0.093,0.015,alloy)
 	ring(hub,-0.055,0.079,0.005,alloy)
@@ -203,24 +232,31 @@ func build(index: int):
 	alloy.albedo_color = Color("bbc1c2")
 	alloy.metallic = 0.55
 	fabric.albedo_color = Color("35404b")
-	lens.albedo_color = Color("248d9e")
-	lens.metallic = 0.5
-	lens.roughness = 0.18
-	skin.albedo_color = Color("b4764c")
+	stanchion.albedo_color = Color("cb923b") if spec.fork>=0.14 else Color("838b91")
+	stanchion.metallic = 0.45
+	stanchion.roughness = 0.23
+	decal.albedo_color = Color("e2be66")
+	fabric.metallic = 0.06
 	wheel(-half_base)
 	wheel(half_base)
 	var bb := Vector3(0,-0.025,0.12)
-	var saddle := Vector3(0,spec.seat,0.24)
-	var collar := bb.lerp(saddle,0.72)
-	var stem := Vector3(0,0.46,0.19-half_base)
-	var bars := Vector3(0,0.68,stem.z-0.07)
+	var saddle := Vector3(0,minf(spec.seat-0.08,0.445)+(stature-1)*0.55,0.24)
+	var collar := bb.lerp(saddle,0.82)
+	var stem := Vector3(0,0.455+0.014*(fit-1),0.213-half_base)
+	var bars := Vector3(0,0.637+(stature-1)*0.44,stem.z-0.07-0.016*(fit-1))
+	var bar_end := grip_offset+0.065
 	grips = bars
 	bars_pivot = Node3D.new()
 	frame.add_child(bars_pivot)
 	# Chain runs from the ring to the cassette and back via the tensioner.
 	link(1,bb+Vector3(0.076,0.078,0),Vector3(0.054,0.062,0),0.005,alloy)
 	link(1,bb+Vector3(0.076,-0.078,0),Vector3(0.066,-0.125,-0.03),0.005,alloy)
-	tube(self,Vector3(0.068,0,half_base),Vector3(0.068,-0.125,half_base-0.03),0.015,rubber)
+	var dropout := Vector3(0.074,0,half_base)
+	var pulley := dropout+Vector3(0,-0.125,-0.03)
+	tube(self,dropout,dropout+Vector3(0,-0.053,0.019),0.021,fabric)
+	tube(self,dropout+Vector3(0,-0.053,0.019),pulley,0.011,rubber)
+	tube(self,pulley-Vector3.RIGHT*0.011,pulley+Vector3.RIGHT*0.003,0.024,fabric)
+	tube(self,pulley,pulley+Vector3.RIGHT*0.005,0.009,alloy)
 	if spec.get("assist",false):
 		# Integrated battery case, mid-drive and charge indicator.
 		tube(frame,bb,stem,0.074,paint)
@@ -231,31 +267,53 @@ func build(index: int):
 			var mark := bb.lerp(stem,0.38+i*0.045)+Vector3.RIGHT*0.074
 			oval(frame,mark,Vector3(0.01,0.016,0.016),trim)
 	else:
-		tube(frame,bb,stem,0.043,paint)
-		tube(frame,bb.lerp(stem,0.53),stem,0.044,trim)
-	tube(frame,bb,collar,0.031,paint)
-	tube(frame,collar,saddle,0.017,alloy)
-	tube(frame,collar,stem+Vector3.UP*0.08,0.029,paint)
-	tube(frame,stem,bars,0.027,trim)
-	tube(bars_pivot,bars-Vector3.RIGHT*0.39,bars+Vector3.RIGHT*0.39,0.016,rubber)
-	oval(frame,saddle,Vector3(0.16,0.065,0.3),rubber)
-	tube(frame,bb,bb+Vector3.RIGHT*0.066,0.078,rubber)
-	var chainring := Node3D.new()
-	frame.add_child(chainring)
-	chainring.position = bb
-	ring(chainring,0.071,0.081,0.009,alloy)
-	tube(frame,saddle-Vector3.UP*0.052,saddle-Vector3.UP*0.032,0.027,rubber)
-	tube(frame,collar,collar.lerp(saddle,0.11),0.033,rubber)
-	for n in 3:
-		var band := 0.31+n*0.055
-		tube(frame,bb.lerp(stem,band),bb.lerp(stem,band+0.026),0.075 if index==5 else 0.044,trim)
+		# Broad down tube and a flared head tube junction.
+		var down := Shape.loft(frame,[
+			[-0.5,0.038,0.038],[-0.41,0.04,0.049,-0.014],[-0.32,0.039,0.047,-0.019],
+			[0.25,0.034,0.041,-0.012],[0.42,0.034,0.05],[0.5,0.031,0.037]],paint,20,0,0.69)
+		connect_points(down,bb,stem)
+		for side in [-1,1]:
+			Shape.panel(down,side,[[-0.049,-0.32,0.041],[0.012,-0.28,0.041],[0.026,0.42,0.036],[-0.041,0.42,0.036]],trim)
+			for n in 3:
+				var h := 0.19+0.039*n
+				Shape.panel(down,side,[[-0.044,h,0.039],[0.025,h+0.039,0.039],[0.025,h+0.059,0.039],[-0.044,h+0.02,0.039]],paint)
+	tube(frame,bb,collar,0.023,paint)
+	tube(frame,collar,saddle,0.015,fabric)
+	var steerer := Vector3(0,bars.y-0.035,stem.z+0.05)
+	var top := Shape.loft(frame,[
+		[-0.5,0.024,0.023],[-0.39,0.025,0.025,-0.002],[-0.23,0.021,0.019,-0.023],
+		[0.22,0.022,0.018,-0.018],[0.41,0.031,0.027,-0.006],[0.5,0.035,0.035]],paint,20,0,0.74)
+	connect_points(top,collar,stem.lerp(steerer,0.59))
+	tube(frame,steerer,steerer+Vector3.UP*0.015,0.027,rubber)
+	tube(frame,steerer+Vector3.UP*0.015,steerer+Vector3.UP*0.02,0.022,trim)
+	tube(frame,stem,steerer,0.026,rubber)
+	tube(frame,stem,stem.lerp(steerer,0.78),0.036,paint)
+	tube(frame,steerer,bars,0.023,alloy)
+	tube(bars_pivot,bars-Vector3.RIGHT*0.028,bars+Vector3.RIGHT*0.028,0.029,rubber)
+	Hardware.race_plate(self,bars)
+	var seat := Shape.loft(frame,[
+		[-0.146,0.006,0.006],[-0.133,0.021,0.013],[-0.042,0.024,0.015],
+		[0.035,0.053,0.022],[0.083,0.074,0.025,-0.006],[0.112,0.069,0.019,-0.014],
+		[0.128,0.04,0.009,-0.016],[0.13,0.002,0.002,-0.016]],rubber,24,0,0.78)
+	seat.rotation.x = PI/2
+	seat.position = saddle
+	tube(frame,bb-Vector3.RIGHT*0.052,bb+Vector3.RIGHT*0.06,0.044,rubber)
+	spider = Node3D.new()
+	frame.add_child(spider)
+	spider.position = bb
+	ring(spider,0.071,0.081,0.013,fabric)
+	ring(spider,0.071,0.079,0.005,alloy)
+	Hardware.radial(spider,rubber,5,Vector3(0.07,0.044,0),Vector3(0.008,0.066,0.017),0.35)
+	Hardware.radial(spider,alloy,32,Vector3(0.07,0.081,0),Vector3(0.004,0.007,0.006))
+	tube(frame,saddle-Vector3.UP*0.052,saddle-Vector3.UP*0.022,0.025,rubber)
+	tube(frame,collar,collar.lerp(saddle,0.16),0.025,rubber)
 	for s in [-1,1]:
 		var offset: Vector3 = Vector3.RIGHT*0.065*s
 		var crown := stem+offset
 		var bolt := collar+offset*0.38
 		tube(frame,bolt,bolt+offset*0.28,0.026,rubber)
 		tube(frame,bolt+offset*0.28,bolt+offset*0.33,0.014,alloy)
-		tube(frame,saddle+Vector3(0.027*s,-0.048,0.1),saddle+Vector3(0.027*s,-0.04,-0.1),0.005,alloy)
+		tube(frame,saddle+Vector3(0.027*s,-0.024,0.084),saddle+Vector3(0.021*s,-0.021,-0.08),0.005,alloy)
 		var pedal := Node3D.new()
 		frame.add_child(pedal)
 		platforms.append(pedal)
@@ -264,94 +322,51 @@ func build(index: int):
 			box(pedal,Vector3(0,0,0.046*edge),Vector3(0.111,0.024,0.012),rubber)
 		tube(frame,stem,crown,0.024,rubber)
 		if index==2: tube(frame,crown,bars+offset,0.021,alloy)
-		link(0,crown,offset,0.018,alloy)
+		if spec.fork>0:
+			tube(frame,crown,crown+Vector3.UP*0.031,0.017,stanchion)
+			tube(frame,crown+Vector3.UP*0.031,crown+Vector3.UP*0.04,0.013,jersey)
+		link(0,crown,offset,0.018,stanchion)
 		link(0,crown,offset,0.026,rubber,0.44,1)
-		link(0,crown,offset,0.027,trim,0.6,0.72)
+		link(0,crown,offset,0.028,fabric,0.44,0.47)
+		link(0,crown,offset,0.027,trim,0.545,0.765)
+		for n in 3:
+			link(0,crown,offset,0.028,rubber,0.562+n*0.035,0.578+n*0.035)
+		link(0,crown,offset,0.027,stanchion,0.79,0.805)
 		link(1,bb+offset,offset,0.016,paint)
 		link(1,collar+offset*0.35,offset,0.014,trim)
-		tube(bars_pivot,bars+offset*4,bars+offset*6,0.022,trim)
-		var lever := bars+offset*3.9
+		var bend := bars+Vector3(0.146*s,0.002,-0.022)
+		tube(bars_pivot,bars,bars+Vector3(0.084*s,-0.014,-0.013),0.018,rubber)
+		tube(bars_pivot,bars+Vector3(0.084*s,-0.014,-0.013),bend,0.016,rubber)
+		tube(bars_pivot,bend,bars+Vector3.RIGHT*s*bar_end,0.013,rubber)
+		var lever: Vector3 = bars+Vector3.RIGHT*s*(grip_offset-0.065)
+		tube(bars_pivot,lever,bars+Vector3.RIGHT*s*bar_end,0.017,rubber)
+		for edge in [grip_offset-0.061,bar_end-0.008]:
+			var lock: Vector3 = bars+Vector3.RIGHT*s*edge
+			tube(bars_pivot,lock,lock+Vector3.RIGHT*s*0.009,0.019,trim)
+		box(bars_pivot,lever+Vector3(0,-0.019,-0.014),Vector3(0.041,0.032,0.049),fabric)
 		tube(bars_pivot,lever,lever+Vector3(0.074*s,-0.036,-0.043),0.008,alloy)
 		var last := lever
 		for n in range(1,9):
 			var t := n/8.0
-			var pt := lever.lerp(stem,t)+Vector3(0.08*s,-0.09,-0.14)*sin(PI*t)
-			tube(bars_pivot,last,pt,0.004,rubber)
+			var pt := lever.lerp(stem,t)+Vector3(-0.058*s,-0.105,-0.079)*sin(PI*t)
+			tube(bars_pivot,last,pt,0.003,rubber)
 			last = pt
 	if spec.shock>0:
 		var mount := bb.lerp(stem,0.55)
-		link(1,mount,Vector3.ZERO,0.019,alloy,0,0.57)
-		link(1,mount,Vector3.ZERO,0.036,rubber,0.06,0.37)
-		for n in 6:
-			link(1,mount,Vector3.ZERO,0.04,trim,0.08+n*0.045,0.1+n*0.045)
-	var hip := Vector3(0,0.69,0.22)
-	var shoulders := Vector3(0,1.09,-0.13)
-	var torso := tube(rider,hip,shoulders,0.148,jersey)
-	torso.mesh.top_radius = 0.19
-	tube(rider,hip.lerp(shoulders,0.08),hip.lerp(shoulders,0.15),0.158,fabric)
-	tube(rider,hip.lerp(shoulders,0.79),hip.lerp(shoulders,0.84),0.188,trim)
-	tube(rider,shoulders,Vector3(0,1.21,-0.2),0.082,skin)
-	for s in [-1,1]:
-		tube(rider,Vector3(0.105*s,1.065,0.044),Vector3(0.075*s,0.82,0.285),0.018,rubber)
-	oval(rider,Vector3(0,0.938,0.174),Vector3(0.232,0.31,0.145),fabric)
-	box(rider,Vector3(0,0.982,0.238),Vector3(0.106,0.026,0.012),trim).rotation.x = -0.83
-	oval(rider,hip,Vector3(0.36,0.24,0.32),rubber)
-	oval(rider,shoulders,Vector3(0.46,0.27,0.31),jersey)
-	# Helmet, goggles and chin guard swivel together at the base of the neck.
-	head = Node3D.new()
-	rider.add_child(head)
-	oval(head,Vector3(0,1.26,-0.23),Vector3(0.22,0.28,0.24),skin)
-	oval(head,Vector3(0,1.283,-0.235),Vector3(0.247,0.081,0.28),rubber)
-	oval(head,Vector3(0,1.28,-0.341),Vector3(0.207,0.081,0.089),lens)
-	# Extended rear shell, liner, visor, chin straps and vent insets.
-	oval(head,Vector3(0,1.32,-0.21),Vector3(0.30,0.20,0.35),rubber)
-	oval(head,Vector3(0,1.36,-0.22),Vector3(0.31,0.23,0.38),helmet)
-	oval(head,Vector3(0,1.37,-0.40),Vector3(0.31,0.036,0.24),helmet)
-	for s in [-1,1]:
-		tube(head,Vector3(0.12*s,1.34,-0.17),Vector3(0.065*s,1.17,-0.28),0.013,rubber)
-		for n in 2:
-			oval(head,Vector3((0.035+n*0.05)*s,1.38,-0.04-0.02*n),Vector3(0.034,0.055,0.036),rubber)
-		oval(head,Vector3(0.065*s,1.459,-0.23),Vector3(0.043,0.024,0.15),rubber)
-		tube(head,Vector3(0.131*s,1.28,-0.2),Vector3(0.103*s,1.18,-0.346),0.026,helmet)
-		tube(head,Vector3(0.103*s,1.18,-0.346),Vector3(0,1.18,-0.38),0.026,helmet)
-		oval(head,Vector3(0.127*s,1.272,-0.22),Vector3(0.029,0.064,0.074),trim)
-		# Pack piping, sternum straps and reflective tabs.
-		tube(rider,Vector3(0.081*s,1.012,0.11),Vector3(0.078*s,0.817,0.272),0.009,trim)
-		box(rider,Vector3(0.056*s,0.913,0.304),Vector3(0.036,0.013,0.014),alloy).rotation.x = -0.83
-		var elbow := Node3D.new()
-		rider.add_child(elbow)
-		joints.append(elbow)
-		oval(elbow,Vector3.ZERO,Vector3(0.119,0.122,0.127),fabric)
-		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.072,jersey))
-		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.051,skin))
-		# Raise the cuff slightly to keep it from flickering against the sleeve.
-		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.074,trim))
-		var hand := Node3D.new()
-		rider.add_child(hand)
-		arms.append(hand)
-		oval(hand,Vector3.ZERO,Vector3(0.105,0.101,0.119),rubber)
-		oval(hand,Vector3.UP*0.03,Vector3(0.086,0.05,0.07),trim)
-		for width in [0.082,0.056,0.017]:
-			legs.append(tube(rider,Vector3.ZERO,Vector3.UP,width,rubber))
-		arms[-4].mesh.bottom_radius = 0.083
-		arms[-4].mesh.top_radius = 0.062
-		arms[-3].mesh.top_radius = 0.035
-		legs[-3].mesh.bottom_radius = 0.097
-		legs[-3].mesh.top_radius = 0.07
-		legs[-2].mesh.top_radius = 0.041
-		var pad := Node3D.new()
-		rider.add_child(pad)
-		pads.append(pad)
-		oval(pad,Vector3.ZERO,Vector3(0.155,0.206,0.17),fabric)
-		oval(pad,Vector3.FORWARD*0.048,Vector3(0.136,0.16,0.116),rubber)
-		var shoe := Node3D.new()
-		rider.add_child(shoe)
-		boots.append(shoe)
-		box(shoe,Vector3(0,-0.058,0),Vector3(0.108,0.018,0.102),trim)
-		box(shoe,Vector3(0,-0.037,0),Vector3(0.105,0.024,0.224),alloy)
-		oval(shoe,Vector3.ZERO,Vector3(0.129,0.107,0.268),fabric)
-		for j in 3:
-			box(shoe,Vector3(0,0.048,-0.029*j),Vector3(0.075,0.009,0.012),trim)
+		var rocker := Vector3(0,0.12,-0.325)
+		link(1,mount,rocker,0.018,stanchion)
+		link(1,mount,rocker,0.03,rubber,0.08,0.64)
+		link(1,mount,rocker,0.032,stanchion,0.18,0.24)
+		link(1,mount,rocker,0.034,fabric,0.56,0.72)
+		for s in [-1,1]:
+			var pivot: Vector3 = Vector3.RIGHT*s*0.043
+			link(1,collar+pivot,rocker+pivot,0.021,paint)
+			link(1,mount+pivot,rocker+pivot,0.014,fabric,0.86,1.03)
+			tube(frame,mount,mount+pivot,0.021,paint)
+			tube(frame,mount+pivot,mount+pivot*1.1,0.012,alloy)
+	Racer.new().build(self)
+	for rigid in [frame,bars_pivot,wheel_spin[0],wheel_spin[1],boots[0],boots[1],arms[3],arms[7]]:
+		Shape.batch(rigid)
 
 # Place a joint on the circle where the two limb segments meet.
 # Project the bend direction perpendicular to the hand / foot reach.
@@ -366,7 +381,8 @@ func steer(angle: float):
 	bars_pivot.position = grips-bars_pivot.basis*grips
 	wheels[0].rotation.y = angle
 
-func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0, elapsed := 0.0, counterlean := 0.0, gaze := 0.0, whip := 0.0):
+func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0, elapsed := 0.0, counterlean := 0.0, gaze := 0.0, whip := 0.0, speed := 0.0):
+	spider.rotation.x = -crank
 	frame.rotation.x = atan2(rear-front,2*half_base)
 	frame.position.y = -(front+rear)*0.5
 	for item in links:
@@ -378,36 +394,46 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		connect_points(item[0],a.lerp(b,item[4]),a.lerp(b,item[5]))
 	# Animate the torso about the hips, then solve limb endpoints in rider space.
 	var pivot := Vector3(0,0.69,0.22)
-	rider.rotation = Vector3(0.22*weight-0.24*crouch,gaze*0.32-whip*0.29,-counterlean)
+	var body_angles := Vector3(0.18*weight-0.145*crouch,gaze*0.32-whip*0.29,-counterlean)
+	rider.basis = Basis.from_euler(body_angles).scaled(Vector3.ONE*stature)
 	var shift := Vector3(counterlean*0.19,-0.145*crouch,weight*0.118+0.085*crouch)
-	rider.position = pivot-rider.basis*pivot+shift
-	var neck := Vector3(0,1.19,-0.19)
-	head.rotation = Vector3(0.17*crouch-0.12*weight,gaze*0.68,-counterlean*0.31)
+	# Drop the hips slightly as the low pedal approaches full extension.
+	var hip_height := pivot.y*stature-0.024*absf(cos(crank))
+	rider.position = Vector3(0,hip_height,0.22)-rider.basis*pivot+shift*stature
+	var neck := Racer.NECK
+	head.rotation = Vector3(0.14*crouch-0.14*weight,gaze*0.68,-counterlean*0.31)
 	head.position = neck-head.basis*neck
+	if braid:
+		braid.rotation = Vector3(-0.18*crouch+0.10*weight-0.32*smoothstep(0,16,speed),-gaze*0.7+counterlean,0)
+
 	var brace := smoothstep(0.38,0.85,elapsed)
 	var inv := rider.transform.affine_inverse()
 	for j in 2:
 		var s := j*2-1
-		var shoulder := Vector3(0.16*s,1.09,-0.13)
+		var shoulder := Racer.SHOULDER+Vector3.RIGHT*shoulder_width*s
 		var flail := sin(elapsed*12+s)*(1-brace)
 		var reach := Vector3(s*(0.56-0.27*brace),1.14+0.24*flail,-0.42-0.11*brace)
-		var hand := (inv*bars_pivot.transform*(grips+Vector3.RIGHT*s*0.32)).lerp(reach,fall)
-		var elbow := joint(shoulder,hand,Vector3(0.85*s,-0.36,0.88),0.318)
+		var hand := (inv*bars_pivot.transform*(grips+Vector3.RIGHT*s*grip_offset)).lerp(reach,fall)
+		var elbow := joint(shoulder,hand,Vector3(0.94*s,0.12,0.80),0.311)
 		joints[j].position = elbow
 		connect_points(arms[j*4],shoulder,elbow)
 		connect_points(arms[j*4+1],elbow,hand)
-		connect_points(arms[j*4+2],elbow.lerp(shoulder,0.06),elbow.lerp(shoulder,0.19))
+		for segment in [j*4,j*4+1]:
+			arms[segment].scale *= Vector3(shoulder_width/0.19,1,shoulder_width/0.19)
+		connect_points(arms[j*4+2],elbow.lerp(hand,0.85),elbow.lerp(hand,0.968))
+		arms[j*4+3].basis = (inv.basis*bars_pivot.basis).orthonormalized()
 		arms[j*4+3].position = hand
-		var pedal := Vector3(0.13*s,-0.025+0.16*s*cos(crank),0.12-0.16*s*sin(crank))
+		var pedal := Vector3(0.13*s,-0.025+crank_length*s*cos(crank),0.12-crank_length*s*sin(crank))
 		platforms[j].position = pedal
 		var kick := Vector3(0.21*s,0.11+0.13*flail,0.38+0.24*flail)
 		var foot := (inv*(pedal+Vector3.UP*0.058)).lerp(kick,fall)
-		var hip := Vector3(0.105*s,0.67,0.22)
-		var knee := joint(hip,foot,Vector3(0.23*s,-0.05,-1),0.413)
+		var hip := Vector3(0.091*s,0.67,0.22)
+		var ankle := foot+inv.basis*Vector3(0,0.047,0.068)
+		var knee := joint(hip,ankle,Vector3(0.21*s,-0.05,-1),0.418)
 		connect_points(legs[j*3],hip,knee)
-		connect_points(legs[j*3+1],knee,foot)
+		connect_points(legs[j*3+1],knee,ankle)
 		connect_points(legs[j*3+2],inv*Vector3(0,-0.025,0.12),inv*pedal)
 		legs[j*3+2].visible = fall<0.15
 		pads[j].position = knee
 		boots[j].position = foot
-		boots[j].basis = inv.basis
+		boots[j].basis = inv.basis.orthonormalized()

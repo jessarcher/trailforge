@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-signal ride_requested(index: int, colours: Array)
+signal ride_requested(index: int, colours: Array, person: int, fit: int)
 signal dismount_requested
 signal reset_requested
 signal map_requested(index: int)
@@ -34,6 +34,9 @@ var cancel_button: Button
 var garage := VBoxContainer.new()
 const BikeModel = preload("res://bike_model.gd")
 var presets := OptionButton.new()
+var rider_choice := OptionButton.new()
+var size_choice := OptionButton.new()
+var rider_sizes := [1,0]
 var pickers: Array[ColorPickerButton] = []
 var bike_info := Label.new()
 var preview := preload("res://garage_preview.gd").new()
@@ -137,6 +140,10 @@ func setup(eye: Camera3D, shovel: Node3D):
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(SETTINGS):
 		config.load(SETTINGS)
+	rider_choice.select(clampi(config.get_value("rider","model",0),0,1))
+	for i in 2:
+		rider_sizes[i] = clampi(config.get_value("rider","size_%d" % i,rider_sizes[i]),0,2)
+	update_fit()
 	slider.value = config.get_value("view","fov",75)
 	set_fov(slider.value)
 	button(settings,"Reset to 75°",func(): slider.value = 75)
@@ -340,6 +347,9 @@ func close_controls():
 func save_settings():
 	if not save_enabled: return
 	var config := ConfigFile.new()
+	config.set_value("rider","model",rider_choice.selected)
+	for i in 2:
+		config.set_value("rider","size_%d" % i,rider_sizes[i])
 	config.set_value("display","fullscreen",window_mode.get_selected_id()==Window.MODE_FULLSCREEN)
 	config.set_value("display","size",windowed_size)
 	config.set_value("display","maximized",maximized)
@@ -468,9 +478,14 @@ func setup_trail_menu(panel: PanelContainer):
 		title.add_theme_font_size_override("font_size",24)
 		page.add_child(title)
 	setup_garage()
-	spawn_button = button(garage,"Spawn and ride",start_ride)
-	dismount_button = button(garage,"Back to building",stop_ride)
-	button(garage,"Back",close_trail_menu)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation",10)
+	garage.add_child(actions)
+	var back := button(actions,"Back",close_trail_menu)
+	dismount_button = button(actions,"Back to building",stop_ride)
+	spawn_button = button(actions,"Spawn and ride",start_ride)
+	for action in [back,dismount_button,spawn_button]:
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	question.custom_minimum_size = Vector2(420,85)
 	question.add_theme_font_size_override("font_size",20)
@@ -496,7 +511,8 @@ func close_trail_menu():
 
 func start_ride():
 	bike_active = true
-	ride_requested.emit(presets.selected,bike_colours())
+	save_settings()
+	ride_requested.emit(presets.selected,bike_colours(),rider_choice.selected,size_choice.selected)
 	close_trail_menu()
 	resume()
 
@@ -534,6 +550,17 @@ func setup_garage():
 	presets.custom_minimum_size.y = 40
 	garage.add_child(presets)
 	presets.item_selected.connect(select_bike)
+	var fitting := HBoxContainer.new()
+	fitting.add_theme_constant_override("separation",12)
+	garage.add_child(fitting)
+	for selector in [rider_choice,size_choice]:
+		selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		selector.custom_minimum_size.y = 38
+		fitting.add_child(selector)
+	rider_choice.add_item("Male rider")
+	rider_choice.add_item("Female rider")
+	rider_choice.item_selected.connect(update_fit.unbind(1))
+	size_choice.item_selected.connect(choose_size)
 	garage.add_child(bike_info)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",18)
@@ -574,8 +601,22 @@ func select_bike(index: int):
 	var style := "Full suspension" if spec.shock else ("Hardtail" if spec.fork else "Rigid")
 	if spec.get("assist",false): style += " + pedal assist"
 	bike_info.text = "%s inch wheels    /    %s    /    %d mm front    /    %d mm rear" % [str(spec.wheel),style,roundi(spec.fork*1000),roundi(spec.shock*1000)]
+	update_fit()
+
+func update_fit():
+	size_choice.clear()
+	var mini := presets.selected==4
+	for i in 3:
+		var size_name: String = ["S","M","L"][i]
+		var height: int = BikeModel.MINI_HEIGHTS[i] if mini else BikeModel.HEIGHTS[i]
+		size_choice.add_item("%d cm    /    %s frame" % [height,("Mini " if mini else "")+size_name])
+	size_choice.select(rider_sizes[rider_choice.selected])
+	refresh_bike()
+
+func choose_size(index: int):
+	rider_sizes[rider_choice.selected] = index
 	refresh_bike()
 
 func refresh_bike():
 	if garage.visible:
-		preview.show_bike(presets.selected,bike_colours())
+		preview.show_bike(presets.selected,bike_colours(),rider_choice.selected,size_choice.selected)
