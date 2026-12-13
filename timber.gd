@@ -71,17 +71,19 @@ func plant(removed: Dictionary):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7221+game.map_id
 	var spawn: Vector3 = game.spawn_point()
-	var count: int = [72,215,325][game.map_id]
+	var count: int = [72,215,325,470][game.map_id]
 	for i in count:
 		var pos := Vector3.ZERO
 		for attempt in 50:
 			pos = Vector3(rng.randf_range(-92,92),0,rng.randf_range(-92,92))
+			if game.course and absf(game.course.locate(pos).y)<6.8: continue
 			if game.map_id==0 and maxf(absf(pos.x),absf(pos.z))<50: continue
 			if pos.distance_to(spawn)<8 or nearby(pos,3.8,true)>=0: continue
 			break
 		# A reachable first tree beside the trailhead on every map.
-		if i==0: pos = spawn+Vector3(27 if game.map_id==0 else 2.2,0,-2.0)
-		if i==1: pos = spawn+Vector3(-27 if game.map_id==0 else -4,0,-3)
+		if not game.course and i==0: pos = spawn+Vector3(27 if game.map_id==0 else 2.2,0,-2.0)
+		if not game.course and i==1: pos = spawn+Vector3(-27 if game.map_id==0 else -4,0,-3)
+		if game.course and absf(game.course.locate(pos).y)<6.8: continue
 		var tree := MeshInstance3D.new()
 		tree.mesh = game.woodland.variants[i%6]
 		tree.rotation.y = rng.randf_range(0,TAU)
@@ -93,7 +95,7 @@ func plant(removed: Dictionary):
 		tree.visible = game.level()>0
 		var cell := bin_at(pos)
 		if not bins.has(cell): bins[cell] = []
-		bins[cell].append(i)
+		bins[cell].append(trunks.size()-1)
 	felled = removed
 	for i in felled: trunks[i].hide()
 

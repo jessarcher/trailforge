@@ -4,16 +4,18 @@ signal ride_requested(index: int, colours: Array, person: int, fit: int)
 signal dismount_requested
 signal reset_requested
 signal map_requested(index: int)
-const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run"]
+const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run","Switchback   •   Test track"]
 const DESCRIPTIONS := ["A gentle grade and open room to shape your own lines.",
 	"Sunlit Aussie bush, pale gums and dry, rolling hills.",
-	"A steep forest descent. Dodge the trunks or clear a line."]
+	"A steep forest descent. Dodge the trunks or clear a line.",
+	"Ride the test line. R restarts. Edits reset when you leave."]
 const RESOLUTIONS := [Vector2i.ZERO,Vector2i(1024,768),Vector2i(1280,720),Vector2i(1280,960),
 	Vector2i(1440,900),Vector2i(1440,1080),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
 var resolution := HSlider.new()
 var resolution_text := Label.new()
 var hud_mode := OptionButton.new()
 var maps := VBoxContainer.new()
+var descriptions: Array[Label] = []
 var bag := VBoxContainer.new()
 var contents := Label.new()
 var current_map := 0
@@ -242,6 +244,7 @@ func setup_maps(panel):
 		var description := Label.new()
 		description.text = DESCRIPTIONS[i]
 		maps.add_child(description)
+		descriptions.append(description)
 	var note := Label.new()
 	note.text = "Your progress, trails and logs are saved locally."
 	note.modulate = Color("a4d9bd")
@@ -255,6 +258,10 @@ func open_maps():
 	main.hide()
 	maps.show()
 	for i in MAPS.size():
+		var hidden := i==preload("res://flow_line.gd").MAP and not god_mode
+		map_buttons[i].visible = not hidden
+		descriptions[i].visible = not hidden
+		if hidden: continue
 		var locked: bool = not god_mode and not career.available(i)
 		map_buttons[i].disabled = locked
 		var hint := "    •    Return to start" if i==current_map else ""

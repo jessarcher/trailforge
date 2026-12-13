@@ -4,7 +4,17 @@ Start with a shovel in a small alpine clearing and unlock three 192 × 192 metre
 
 ![Third-person walking and the progress bar in Alpine Clearing](docs/clearing.png)
 
-[Download the latest Windows build](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-Windows.zip). Extract the ZIP and launch Trailforge.exe, or open project.godot in Godot 4.7.2 and press F5.
+## Download and play
+
+Choose your build and extract the ZIP. No GitHub sign-in is needed.
+
+- [Windows x64](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-Windows.zip) — open `Trailforge.exe`.
+- [Linux x64](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-Linux.zip) — run `./Trailforge.x86_64`. If your extractor dropped the executable bit, run `chmod +x Trailforge.x86_64` first.
+- [macOS for Apple silicon and Intel](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-macOS.zip) — open `Trailforge.app`. This ad hoc signed prototype has no Apple notarization. macOS may block the first launch.
+
+To play from source, open project.godot in Godot 4.7.2 and press F5.
+
+## Controls
 
 - WASD moves and mouse aims. Hold Shift to sprint. Space jumps. Hold Ctrl or C to crouch and walk slowly. The yellow ring shows the affected area.
 - Hold left mouse to dig. Your shovel starts with room for three scoops. Right mouse deposits one scoop per stroke. Hold to empty the shovel.
@@ -44,6 +54,24 @@ Open **Esc → Choose map**. Select your current map to return to the start with
 ![Gravity Run with the speed-only HUD](docs/gravity.png)
 
 Your progress, trails, harvested trees and inventory save locally. Only the current session keeps undo history and unfinished outlines. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. Resetting clears undo history and uncredited builds on that map. Earned unlocks and settings stay with you.
+
+<details>
+<summary>Hidden test course and trail tuning</summary>
+
+With God Mode active, open **Esc → Choose map → Switchback**. This starts you on your selected bike at the top. Press **R** while riding to reset to the start. Dismount to explore or experiment with changes. Resetting the map restores the original course. Leaving it discards edits to Switchback. Career maps and goals stay separate.
+
+The marked line is about 700 m long with a 46 m drop. Pedal to 36 km/h before the first gate, then coast over the tables. Aim for 35–45 km/h in the three banked switchbacks. Use short bursts of pedalling through the weave, timber section and final rollers. You can clear the line without hopping. Yellow posts mark takeoffs, white posts mark landings. Brake at the finish.
+
+To reproduce a similar feel on Alpine Clearing, try these settings with a medium Siskiu T7 at about 40 km/h. Leave width, crest and lip at their defaults.
+
+| Feature | Scale | Length | Height | Result |
+| --- | ---: | ---: | ---: | --- |
+| Tabletop | 300% | 142% | 58% | 19.2 m long, 1.3 m high |
+| Berm | 300% | 200% | 70% | 19.2 m centreline radius |
+
+The course uses custom profiles sampled into the regular terrain grid. Its three 21 m radius turns and extended landings give the tyres room to stay on line. On a uniform 7.2% packed slope at 40 km/h, the test bike overshot the default tabletop and ran wide on the stock berm. The longer, lower settings above kept the landing and the turn on the feature. Leave some straight ground between a landing and the next corner so both tyres can settle.
+
+</details>
 
 ## Timber and tools
 
@@ -128,6 +156,6 @@ Where a new outline crosses a finished design, the higher surface wins. Turn on 
 
 Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing, menus, riding physics and crash recovery.
 
-For Windows exports run `bash setup.sh --windows`, then `mkdir -p build` and `$HOME/.local/bin/godot --headless --export-release Windows build/Trailforge.exe`.
+For all three desktop exports run `bash setup.sh --desktop`, then `bash package.sh` on Linux. The ZIPs appear in `build/`. The existing `--windows` setup option still installs just the Windows template. The desktop workflow runs the tests once, builds all three archives and launches the Linux export headlessly before publishing them together.
 
 Godot Engine is distributed under the [MIT license](https://godotengine.org/license/).

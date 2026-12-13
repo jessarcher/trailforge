@@ -1,4 +1,4 @@
-name: Windows build
+name: Desktop builds
 on:
   push:
     branches: [main]
@@ -10,15 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: bash setup.sh --windows
+      - run: bash setup.sh --desktop
       - run: "$HOME/.local/bin/godot --headless -s test.gd"
-      - run: |
-          mkdir -p build
-          "$HOME/.local/bin/godot" --headless --export-release Windows build/Trailforge.exe
+      - run: bash package.sh
+      - run: build/Trailforge.x86_64 --headless --quit-after 5
       - uses: actions/upload-artifact@v6
         with:
-          name: Trailforge-Windows
-          path: build/Trailforge.exe
+          name: Trailforge-desktop
+          path: build/Trailforge-*.zip
+          compression-level: 0
           if-no-files-found: error
 
   release:
@@ -31,9 +31,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: Trailforge-Windows
+          name: Trailforge-desktop
           path: build
-      - name: Publish the current Windows build
+      - name: Publish the current desktop builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -43,9 +43,9 @@ jobs:
             echo "A newer commit is on main. Skipping this release."
             exit 0
           fi
-          zip -j Trailforge-Windows.zip build/Trailforge.exe
-          unzip -t Trailforge-Windows.zip
-          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" Trailforge-Windows.zip \
+          cd build
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
+            Trailforge-Windows.zip Trailforge-Linux.zip Trailforge-macOS.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Trailforge · Windows build $GITHUB_RUN_NUMBER" \
-            --notes "Extract the ZIP and open Trailforge.exe on Windows x64. This prototype is unsigned. Godot license https://godotengine.org/license/"
+            --title "Trailforge · Build $GITHUB_RUN_NUMBER" \
+            --notes "Extract the ZIP for Windows x64, Linux x64 or macOS (Apple silicon and Intel). Windows and Linux builds are unsigned. The Mac app is ad hoc signed and has no Apple notarization. Godot license https://godotengine.org/license/"

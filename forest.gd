@@ -23,6 +23,8 @@ func level() -> int:
 
 var bike := preload("res://ride.gd").new()
 var worker := preload("res://trail_worker.gd").new()
+const FlowLine = preload("res://flow_line.gd")
+var course: FlowLine
 var map_id := 0
 var grade := 0.072
 var sun := DirectionalLight3D.new()
@@ -249,7 +251,7 @@ func rebuild(changes = null):
 	if changes==null:
 		if meadows.is_empty():
 			for id in chunks.size():
-				var mesh := tile_mesh(id,false)
+				var mesh := tile_mesh(id,course!=null and course.on_route(id,TILES))
 				meadows.append(mesh)
 				chunks[id].mesh = mesh
 		for id in detailed: chunks[id].mesh = meadows[id]
@@ -414,6 +416,9 @@ func _input(event):
 			drone.pointer(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if course and bike.visible and event.keycode==KEY_R:
+			switch_map(map_id)
+			return
 		if event.keycode==KEY_I:
 			bike.cancel_hop()
 			pause_menu.inventory(timber.logs,scoops.size())
@@ -472,7 +477,7 @@ func _input(event):
 		cooldown = stroke_time
 	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
-		career.undo(map_id,last.get("feature",-1))
+		if not course: career.undo(map_id,last.get("feature",-1))
 		for j in last.cells.size():
 			var i: int = last.cells[j]
 			heights[i] = last.y[j]
@@ -501,13 +506,15 @@ func show_frame_rate(enabled: bool):
 func _process(dt):
 	career.toast_time = maxf(0,career.toast_time-dt)
 	tick(dt)
-	if career.dirty:
+	if career.dirty and not course:
 		career.elapsed += dt
 		if career.elapsed>=4: career.save(self)
 	var size := get_viewport().get_visible_rect().size
 	var full := pause_menu.hud_mode.selected==0
 	progress.visible = full and not choosing
-	if progress.visible: progress.refresh(self,size)
+	if progress.visible:
+		if course: course.update_station(bike.position if bike.visible else eye.position)
+		progress.refresh(self,size)
 	hud.position.y = progress.position.y+progress.size.y+8 if progress.visible else 20
 	alerts.position.y = hud.position.y+55
 	hud.visible = not choosing and (full or (bike.visible and pause_menu.hud_mode.selected==1))
@@ -937,7 +944,7 @@ func stop_ride(animate := true):
 	wait_release = true
 
 func reset_map():
-	if not switching: career.reset_map(map_id)
+	if not switching and not course: career.reset_map(map_id)
 	stop_ride(false)
 	timber.equip(false)
 	timber.logs = 0
@@ -946,7 +953,11 @@ func reset_map():
 	clear_design()
 	heights = original.duplicate()
 	timber.plant({})
-	packed.fill(0)
+	if course:
+		packed = course.surface.duplicate()
+		planks = course.deck.duplicate()
+	else:
+		packed.fill(0)
 	history.clear()
 	loose.clear()
 	scoops.clear()
@@ -965,7 +976,7 @@ func reset_map():
 	feet = elevation(eye.position)
 	view_height = 1.65
 	eye.position.y = feet+view_height
-	eye.rotation = Vector3(-0.36,0,0)
+	eye.rotation = Vector3(-0.36,PI/2 if course else 0,0)
 	vertical_speed = 0
 	grounded = true
 	worker.pose(self,0)
@@ -975,10 +986,11 @@ func reset_map():
 	notice_time = 3
 
 func spawn_point() -> Vector3:
+	if course: return FlowLine.line(0)
 	return Vector3(0,0,86 if map_id==2 else 9)
 
 func make_terrain():
-	grade = [0.072,0.106,0.39][map_id]
+	grade = [0.072,0.106,0.39,0.39][map_id]
 	var ripple := PackedFloat32Array()
 	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
 	heights.resize(N*N)
@@ -998,28 +1010,38 @@ func make_terrain():
 		for x in N:
 			heights[z*N+x] = hillside+ripple[x]*across+ridges[x]*ridge
 
+	if map_id==FlowLine.MAP:
+		course = FlowLine.new()
+		add_child(course)
+		course.shape(self)
+		course.decorate(self)
+
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
 	if index<0 or index>=pause_menu.MAPS.size(): return
 	if index==map_id:
 		if bike.visible:
-			bike.yaw = 0
+			bike.yaw = PI/2 if course else 0
 			bike.position = spawn_point()
 			bike.reset_motion(self)
 		else:
 			eye.position = spawn_point()
 			feet = elevation(eye.position)
 			eye.position.y = feet+view_height
-			eye.rotation = Vector3(-0.36,0,0)
+			eye.rotation = Vector3(-0.36,PI/2 if course else 0,0)
 			vertical_speed = 0
 			grounded = true
 		return
 	stop_ride(false)
 	clear_design()
-	career.snapshot(self)
+	if course:
+		course.free()
+		course = null
+	else:
+		career.snapshot(self)
+		parked[map_id] = {"heights":heights,"packed":packed,"logs":timber.logs,"felled":timber.felled,
+			"boards":planks,"loose":loose,"scoops":scoops,"spare":spare_soil,"tiles":detailed.keys(),"history":history}
 	career.dirty = true
-	parked[map_id] = {"heights":heights,"packed":packed,"logs":timber.logs,"felled":timber.felled,
-		"boards":planks,"loose":loose,"scoops":scoops,"spare":spare_soil,"tiles":detailed.keys(),"history":history}
 	map_id = index
 	pause_menu.current_map = index
 	var saved: Dictionary = parked.get(index,{})
@@ -1040,6 +1062,10 @@ func switch_map(index: int):
 	reset_map()
 	switching = false
 	notice = "Welcome to "+pause_menu.MAPS[index]
+	if course:
+		pause_menu.bike_active = true
+		start_ride(pause_menu.presets.selected,pause_menu.bike_colours(),pause_menu.rider_choice.selected,pause_menu.size_choice.selected)
+		return
 	if saved.is_empty():
 		career.restore(self)
 		return

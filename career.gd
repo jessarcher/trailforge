@@ -137,6 +137,7 @@ func waiting(map: int) -> int:
 # Only modified tiles are stored. Untouched terrain is regenerated from the
 # fixed seed. Avoid serialising editor nodes or any executable objects.
 func snapshot(world):
+	if world.course: return
 	var y := PackedFloat32Array()
 	var mask := PackedByteArray()
 	var tiles: Array = world.detailed.keys()
@@ -191,7 +192,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"pending":pending,"trails":trails,"finished":finished,"map":world.map_id,"maps":archived})
+			"pending":pending,"trails":trails,"finished":finished,"map":0 if world.course else world.map_id,"maps":archived})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:

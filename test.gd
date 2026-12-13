@@ -109,6 +109,9 @@ func run():
 	var tracking := check_straight_and_landing(game)
 	print("Straight tracking and chase camera on landing: ",tracking)
 	ok = ok and physics19 and forestry and fit and tracking
+	var lap := check_switchback(game)
+	print("Hidden Switchback map, full T7 lap, restart and save isolation: ",lap)
+	ok = ok and lap
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -1057,3 +1060,72 @@ func check_career(game) -> bool:
 	tool.chop(0)
 	if tool.logs!=4: return false
 	return true
+
+func check_switchback(game) -> bool:
+	var menu = game.pause_menu
+	var bike = game.bike
+	var stage: int = game.career.stage
+	var ridden: int = game.career.ridden
+	var previous: int = game.map_id
+	menu.open()
+	menu.open_maps()
+	if menu.map_buttons[3].visible or menu.descriptions[3].visible: return false
+	game.switch_map(3)
+	if game.map_id!=previous: return false
+	menu.close_trail_menu()
+	menu.set_god_mode(true)
+	menu.presets.select(0)
+	menu.rider_choice.select(0)
+	menu.select_bike(0)
+	menu.size_choice.select(1)
+	menu.open_maps()
+	if not menu.map_buttons[3].visible or menu.map_buttons[3].disabled: return false
+	menu.map_buttons[3].pressed.emit()
+	if game.map_id!=3 or not bike.visible or game.planks.is_empty(): return false
+	menu.hud_mode.select(0)
+	game._process(0.0)
+	if game.progress.title.text!="ROLL IN": return false
+	if not ride_switchback(game): return false
+	key(game,KEY_R)
+	if bike.speed!=0 or absf(game.course.locate(bike.position).x)>0.1: return false
+	game.stop_ride()
+	var spot: Vector3 = game.course.line(25)
+	var ground: float = game.elevation(spot)
+	if not game.stroke(spot,-1): return false
+	key(game,KEY_Z)
+	if not is_equal_approx(game.elevation(spot),ground): return false
+	game.reset_map()
+	if game.planks.is_empty() or not is_equal_approx(game.elevation(spot),ground): return false
+	menu.set_god_mode(false)
+	return game.map_id==0 and not game.course and not game.career.archived.has(3) and game.career.stage==stage and game.career.ridden==ridden
+
+# A reproducible ride using only the same digital inputs as a player.
+# The line is a steering reference. The physics engine owns both position
+# and speed throughout, including launch, flight and landing.
+func ride_switchback(game) -> bool:
+	var bike = game.bike
+	var course = game.course
+	var pedaling := false
+	var brake := false
+	var airtime := 0.0
+	var landings := 0
+	for frame in 60*90:
+		var local: Vector2 = course.locate(bike.position)
+		var s := local.x
+		if absf(local.y)>2.85 or bike.crashed: return false
+		if s>=course.FINISH: return landings>=8 and bike.on_ground
+		var ahead: Vector3 = course.line(s+clampf(bike.speed*0.5,3.8,6.8))-bike.position
+		var error := wrapf(atan2(-ahead.x,-ahead.z)-bike.yaw,-PI,PI)
+		var steer := signf(error) if bike.on_ground and absf(error)>0.013 else 0.0
+		var target := 0.0
+		if s<16: target = 10
+		if s>191 and s<258: target = 11.4
+		if s>269 and s<295 or s>379 and s<431: target = 11.6
+		if s>561 and s<625: target = 12.0
+		if bike.on_ground:
+			pedaling = target>0 and bike.speed<target+(0.4 if pedaling else -0.4)
+			brake = bike.speed>14 and (s>124 and s<140 or s>308 and s<325 or s>493 and s<511)
+		bike.advance(game,1.0/60,float(pedaling),steer,brake)
+		if bike.on_ground and airtime>0.5: landings+=1
+		airtime = bike.air_time
+	return false
