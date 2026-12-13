@@ -18,6 +18,7 @@ var eye := Camera3D.new()
 var shovel := Node3D.new()
 var marker := ImmediateMesh.new()
 var hud := Label.new()
+var fps := Label.new()
 var hints := Label.new()
 var alerts := Label.new()
 var tools := preload("res://field_tools.gd").new()
@@ -129,7 +130,7 @@ func _ready():
 	ink.albedo_color = Color("ffe89a")
 	ring.material_override = ink
 	add_child(ring)
-	for label in [hud,hints,alerts]:
+	for label in [hud,hints,alerts,fps]:
 		add_child(label)
 		var panel := StyleBoxFlat.new()
 		panel.bg_color = Color("0e251ee6")
@@ -147,6 +148,13 @@ func _ready():
 	setup_guide()
 	add_child(pause_menu)
 	pause_menu.setup(eye,shovel)
+	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fps.offset_left = -140
+	fps.offset_right = -20
+	fps.offset_top = 20
+	fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_menu.show_fps.toggled.connect(show_frame_rate)
+	show_frame_rate(pause_menu.show_fps.button_pressed)
 	pause_menu.god_mode_changed.connect(update_pile.unbind(1))
 	feet = elevation(eye.position)
 	eye.position.y = feet+view_height
@@ -373,7 +381,14 @@ func _input(event):
 		update_pile()
 		rebuild()
 
+func show_frame_rate(enabled: bool):
+	fps.visible = enabled
+	if enabled:
+		fps.text = "%d FPS" % Engine.get_frames_per_second()
+
 func _process(dt):
+	if fps.visible:
+		fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if not controls.held("Design"):
 		wait_release = false
 		hold = 0

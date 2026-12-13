@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal god_mode_changed(enabled: bool)
 
+var show_fps := CheckButton.new()
 var bob := HSlider.new()
 var bob_label := Label.new()
 var god_mode := false
@@ -97,6 +98,9 @@ func setup(eye: Camera3D, shovel: Node3D):
 	volume.value_changed.connect(set_volume)
 	volume.value = config.get_value("audio","volume",100)
 	set_volume(volume.value)
+	show_fps.text = "Show FPS"
+	show_fps.button_pressed = config.get_value("view","show_fps",false)
+	settings.add_child(show_fps)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
 	controls.hide()
@@ -147,6 +151,7 @@ func save_settings():
 	var config := ConfigFile.new()
 	config.set_value("view","fov",slider.value)
 	config.set_value("view","bob",bob.value)
+	config.set_value("view","show_fps",show_fps.button_pressed)
 	config.set_value("audio","volume",volume.value)
 	controls.store(config)
 	config.save(SETTINGS)

@@ -63,7 +63,7 @@ func run():
 	print("Overfill, neighbouring pile, undo and reuse: ",clean)
 	ok = ok and clean
 	var controls := check_controls(game)
-	print("Movement, radius, pause and FOV: ",controls)
+	print("Movement, radius, pause, FPS and FOV: ",controls)
 	ok = ok and controls
 	var extras := check_extras(game)
 	print("Bobbing, hidden menu and unlimited shovel: ",extras)
@@ -200,6 +200,12 @@ func check_controls(game) -> bool:
 	menu.volume.value = 50
 	ok = ok and not AudioServer.is_bus_mute(0) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)),0.5)
 	menu.volume.value = previous_volume
+	var old_fps: bool = menu.show_fps.button_pressed
+	menu.show_fps.button_pressed = true
+	ok = ok and game.fps.visible and game.fps.text.ends_with(" FPS")
+	menu.show_fps.button_pressed = false
+	ok = ok and not game.fps.visible
+	menu.show_fps.button_pressed = old_fps
 	menu.open_controls()
 	var c = menu.controls
 	ok = ok and c.visible
