@@ -6,14 +6,22 @@ A first-person mountain bike trail sculpting sandbox. Walk to the side of the tr
 
 - WASD moves and mouse aims. The yellow ring shows the affected area.
 - Hold left mouse to dig up to three scoops. Right mouse deposits one scoop per stroke. Hold to empty the shovel.
-- Scroll to resize the shovel area. Hold E to smooth.
+- Scroll to resize the shovel area. Hold F for freehand smoothing.
 - Z undoes a stroke. Escape frees the pointer. Click to resume.
 
 Terrain resets on exit. This prototype focuses on shaping dirt. Riding and scoring are future work.
 
+## Build a jump
+
+1. Put down at least one scoop. Face the direction you want to ride and hold **E** over the pile for half a second.
+2. Scroll or use **1 / 2 / 3** to preview a roller, kicker or tabletop. Rotate with **A / D**. **Enter** places the outline and **Esc** closes the picker. Red means the design is too close to the edge.
+3. Right-click inside the outline to spread scoops across the design. The dirt meter counts soil already there and any holes you need to fill.
+4. When the outline turns green, hold **E** over it for eight smoothing strokes. The terrain takes the exact shape on the last stroke. Extra dirt settles along the sides.
+5. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
+
 ## Codex Cloud
 
-Select the private repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing.
+Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing.
 
 For Windows exports run `bash setup.sh --windows`, then `mkdir -p build` and `$HOME/.local/bin/godot --headless --export-release Windows build/Trailforge.exe`.
 

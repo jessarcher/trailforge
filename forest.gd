@@ -16,6 +16,19 @@ var scoops: Array[float] = []
 var pile := MeshInstance3D.new()
 var cooldown := 0.0
 var history := []
+const JumpPlan = preload("res://jump_plan.gd")
+var plan: JumpPlan
+var wire := ImmediateMesh.new()
+var ink_guide := StandardMaterial3D.new()
+var guide := Label.new()
+var choosing := false
+var heading := 0.0
+var anchor := Vector3.ZERO
+var passes := 0
+var hold := 0.0
+var wait_release := false
+var notice := ""
+var notice_time := 0.0
 
 func _ready():
 	seed(91)
@@ -79,6 +92,7 @@ func _ready():
 	hud.position = Vector2(24,20)
 	hud.add_theme_constant_override("outline_size",6)
 	hud.add_theme_font_size_override("font_size",18)
+	setup_guide()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func cylinder(parent, pos, bottom, top, height, color):
@@ -120,15 +134,15 @@ func rebuild():
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	ground.mesh = mesh
 
-func elevation(p: Vector3) -> float:
+func elevation(p: Vector3, field: PackedFloat32Array = heights) -> float:
 	var x := clampf(p.x/STEP+64,0,127.999)
 	var z := clampf(p.z/STEP+64,0,127.999)
 	var i := int(z)*N+int(x)
 	var a := x-int(x)
 	var b := z-int(z)
 	if a+b<=1:
-		return heights[i]*(1-a-b)+heights[i+1]*a+heights[i+N]*b
-	return heights[i+N+1]*(a+b-1)+heights[i+1]*(1-b)+heights[i+N]*(1-a)
+		return field[i]*(1-a-b)+field[i+1]*a+field[i+N]*b
+	return field[i+N+1]*(a+b-1)+field[i+1]*(1-b)+field[i+N]*(1-a)
 
 func update_pile():
 	pile.visible = not scoops.is_empty()
@@ -151,15 +165,28 @@ func stroke(p: Vector3, mode: int) -> bool:
 	if total==0:
 		return false
 	var volume := minf(0.14,total*STEP*STEP*0.22)
-	var before := heights.duplicate()
-	history.append([before,scoops.duplicate()])
+	remember()
+	var before: PackedFloat32Array = history.back()[0]
 	# Preserve each scoop's actual volume even if the brush changes.
 	if mode==-1:
 		scoops.append(volume)
 	elif mode==1:
 		volume = scoops.pop_back()
-	if history.size()>60:
-		history.pop_front()
+		if plan and plan.contains(p):
+			# Spread the load across the footprint so a tall pile cannot
+			# block the player's view before the jump can be packed.
+			points.clear()
+			total = 0
+			for j in plan.cells.size():
+				var cell := plan.cells[j]
+				var weight := maxf(0.01,plan.target[j]-heights[cell])
+				points[cell] = weight
+				total += weight
+	if plan:
+		for i in plan.cells:
+			if points.has(i):
+				passes = 0
+				break
 	for i in points:
 		if mode==0:
 			# Exchange soil between neighbours symmetrically.
@@ -172,6 +199,14 @@ func stroke(p: Vector3, mode: int) -> bool:
 	return true
 
 func _input(event):
+	if choosing:
+		if event is InputEventKey or event is InputEventMouseButton:
+			menu_input(event)
+		return
+	if event is InputEventKey and event.pressed and event.keycode==KEY_X and plan:
+		clear_design()
+		wait_release = true
+		return
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -189,10 +224,23 @@ func _input(event):
 		var last = history.pop_back()
 		heights = last[0]
 		scoops = last[1]
+		clear_design()
+		plan = last[2]
+		passes = last[3]
+		if plan:
+			plan.draw(self,wire)
+			show_guide()
 		update_pile()
 		rebuild()
 
 func _process(dt):
+	if not Input.is_key_pressed(KEY_E):
+		wait_release = false
+		hold = 0
+	if choosing:
+		return
+	notice_time = maxf(0,notice_time-dt)
+	show_guide()
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		hud.text = "Click to resume"
 		return
@@ -204,7 +252,8 @@ func _process(dt):
 	cooldown = maxf(0,cooldown-dt)
 	shovel.rotation.x = 1.16+0.45*sin(PI*cooldown/0.25)
 	marker.clear_surfaces()
-	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Left  Dig     Right  Deposit     E  Smooth     Wheel  Size     Z  Undo     Esc  Cursor" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
+	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Left  Dig     Right  Deposit     Hold E  Jump     F  Smooth     Wheel  Size     Z  Undo     Esc  Cursor" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
+	var hit := false
 	for step in range(1,121):
 		var p := eye.position-eye.basis.z*step*0.05
 		if maxf(absf(p.x),absf(p.z))>15.75:
@@ -217,8 +266,138 @@ func _process(dt):
 			v.y = elevation(v)+0.035
 			marker.surface_add_vertex(v)
 		marker.surface_end()
-		if cooldown<=0:
+		hit = true
+		if Input.is_key_pressed(KEY_E):
+			design_action(p,dt)
+		elif cooldown<=0:
 			var mode := int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))-int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
-			if (mode or Input.is_key_pressed(KEY_E)) and stroke(p,mode):
+			if (mode or Input.is_key_pressed(KEY_F)) and stroke(p,mode):
 				cooldown = 0.25
 		break
+	if not hit:
+		hold = 0
+
+func setup_guide():
+	var outline := MeshInstance3D.new()
+	outline.mesh = wire
+	ink_guide.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink_guide.no_depth_test = true
+	ink_guide.render_priority = 1
+	ink_guide.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outline.material_override = ink_guide
+	add_child(outline)
+	add_child(guide)
+	guide.position = Vector2(260,588)
+	guide.size = Vector2(760,110)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	guide.add_theme_font_size_override("font_size",20)
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("102523ed")
+	card.set_corner_radius_all(12)
+	guide.add_theme_stylebox_override("normal",card)
+	guide.hide()
+
+func preview(choice: int, angle: float):
+	plan = JumpPlan.new(self,anchor,angle,choice)
+	plan.draw(self,wire)
+	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
+	show_guide()
+
+func show_guide():
+	guide.show()
+	if choosing:
+		var title := ""
+		for i in JumpPlan.NAMES.size():
+			var item := "%d  %s" % [i+1,JumpPlan.NAMES[i]]
+			title += ("[ "+item+" ]" if i==plan.kind else item)+"      "
+		guide.text = title+"\n"
+		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights))]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
+		guide.text += "\nWheel  Browse     A / D  Rotate     Enter  Select     Esc  Cancel"
+	elif plan:
+		var missing := plan.remaining(heights)
+		var ready := missing<=0.00001
+		var percent := 100 if ready else clampi(floori(100*(1-missing/plan.required)),0,99)
+		ink_guide.albedo_color = Color("8df5ac" if ready else "ffce72")
+		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
+		guide.text += "Aim inside the outline and hold E to smooth" if ready else "Add %.2f m³ inside the outline with right-click" % (ceilf(missing*100)/100)
+		guide.text += "\nX  Cancel design"
+	else:
+		guide.visible = notice_time>0
+		guide.text = notice
+
+func clear_design():
+	plan = null
+	choosing = false
+	passes = 0
+	hold = 0
+	notice_time = 0
+	wire.clear_surfaces()
+	guide.hide()
+
+func menu_input(event):
+	var delta := 0
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP: delta = -1
+		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: delta = 1
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE, KEY_X:
+				clear_design()
+				return
+			KEY_A, KEY_D:
+				heading += deg_to_rad(15 if event.keycode==KEY_A else -15)
+			KEY_1, KEY_2, KEY_3:
+				delta = event.keycode-KEY_1-plan.kind
+			KEY_ENTER, KEY_KP_ENTER:
+				if plan.valid:
+					choosing = false
+					hold = 0
+					cooldown = 0.25
+					show_guide()
+				return
+	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
+
+func remember():
+	history.append([heights.duplicate(),scoops.duplicate(),plan,passes])
+	if history.size()>60:
+		history.pop_front()
+
+func smooth_jump(p: Vector3) -> bool:
+	if not plan or choosing or not plan.contains(p) or plan.remaining(heights)>0.00001:
+		return false
+	remember()
+	plan.shape(heights,JumpPlan.PASSES-passes)
+	passes += 1
+	rebuild()
+	if passes==JumpPlan.PASSES:
+		notice = JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
+		clear_design()
+		notice_time = 3
+		wait_release = true
+	show_guide()
+	return true
+
+func design_action(p: Vector3, dt: float):
+	if wait_release:
+		return
+	if plan:
+		if cooldown<=0 and smooth_jump(p):
+			cooldown = 0.25
+		return
+	if elevation(p)-elevation(p,original)<0.005:
+		hold = 0
+		notice = "Place some dirt first, then hold E over the pile"
+		notice_time = 0.4
+		return
+	hold += dt
+	notice_time = 0.2
+	notice = "Choosing a jump    %d%%" % mini(100,int(hold*200))
+	if hold>=0.5:
+		anchor = p
+		heading = eye.rotation.y
+		choosing = true
+		wait_release = true
+		notice_time = 0
+		marker.clear_surfaces()
+		preview(0,heading)
