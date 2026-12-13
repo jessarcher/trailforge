@@ -1,0 +1,108 @@
+extends CanvasLayer
+
+const SETTINGS = "user://view.cfg"
+var main := VBoxContainer.new()
+var settings := VBoxContainer.new()
+var slider := HSlider.new()
+var readout := Label.new()
+var resume_button: Button
+var camera: Camera3D
+var tool_node: Node3D
+var tool_origin: Vector3
+
+func setup(eye: Camera3D, shovel: Node3D):
+	camera = eye
+	tool_node = shovel
+	tool_origin = shovel.position
+	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	layer = 8
+	var shade := ColorRect.new()
+	shade.color = Color("081912ad")
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("102c25")
+	bg.set_corner_radius_all(18)
+	bg.set_content_margin_all(32)
+	panel.add_theme_stylebox_override("panel",bg)
+	center.add_child(panel)
+	for page in [main,settings]:
+		panel.add_child(page)
+		page.custom_minimum_size.x = 340
+		page.add_theme_constant_override("separation",16)
+		var title := Label.new()
+		title.text = "TRAILFORGE   /   PAUSED" if page==main else "SETTINGS"
+		title.add_theme_font_size_override("font_size",24)
+		title.add_theme_color_override("font_color",Color("ffd781"))
+		page.add_child(title)
+	resume_button = button(main,"Resume",resume)
+	button(main,"Settings",open_settings)
+	button(main,"Quit game",func(): get_tree().quit())
+	settings.add_child(readout)
+	slider.min_value = 60
+	slider.max_value = 100
+	slider.step = 1
+	slider.custom_minimum_size.y = 32
+	settings.add_child(slider)
+	slider.value_changed.connect(set_fov)
+	var config := ConfigFile.new()
+	if FileAccess.file_exists(SETTINGS):
+		config.load(SETTINGS)
+	slider.value = config.get_value("view","fov",75)
+	set_fov(slider.value)
+	button(settings,"Reset to 75°",func(): slider.value = 75)
+	button(settings,"Back",back)
+	settings.hide()
+	hide()
+
+func button(page, caption, action) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.custom_minimum_size.y = 48
+	b.add_theme_font_size_override("font_size",20)
+	b.pressed.connect(action)
+	page.add_child(b)
+	return b
+
+func set_fov(value: float):
+	camera.fov = value
+	readout.text = "Vertical field of view     %d°" % value
+	# Keep the shovel in frame at both ends of the slider.
+	var factor := tan(deg_to_rad(value/2))/tan(deg_to_rad(37.5))
+	tool_node.position = tool_origin*Vector3(factor,factor,1)
+
+func open_settings():
+	main.hide()
+	settings.show()
+	slider.grab_focus()
+
+func back():
+	var config := ConfigFile.new()
+	config.set_value("view","fov",slider.value)
+	config.save(SETTINGS)
+	settings.hide()
+	main.show()
+	resume_button.grab_focus()
+
+func open():
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	show()
+	resume_button.grab_focus()
+
+func resume():
+	hide()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	get_tree().paused = false
+
+func _input(event):
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		if settings.visible:
+			back()
+		else:
+			resume()

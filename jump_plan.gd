@@ -3,6 +3,9 @@ extends RefCounted
 # Width, length and height in metres. Positive local Z is the ride direction.
 const NAMES = ["Roller", "Kicker", "Tabletop"]
 const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5)]
+const TIERS = ["Standard", "Large", "XL"]
+const SCALE = [1.0, 1.3, 1.6]
+var tier: int
 const PASSES = 8
 var kind: int
 var center: Vector3
@@ -16,9 +19,10 @@ var required := 0.0
 var area: float
 var valid := true
 
-func _init(world, point: Vector3, heading: float, choice: int):
+func _init(world, point: Vector3, heading: float, choice: int, scale_index: int = 0):
 	kind = choice
-	size = SIZES[kind]
+	tier = scale_index
+	size = SIZES[kind]*SCALE[tier]
 	center = Vector3(point.x,0,point.z)
 	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
 	side = forward.cross(Vector3.UP)

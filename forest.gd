@@ -11,6 +11,12 @@ var shovel := Node3D.new()
 var marker := ImmediateMesh.new()
 var hud := Label.new()
 var radius := 1.0
+var pause_menu := preload("res://pause_menu.gd").new()
+var feet := 0.0
+var vertical_speed := 0.0
+var grounded := true
+var view_height := 1.65
+var tier := 0
 const SCOOP_LIMIT = 3
 var scoops: Array[float] = []
 var pile := MeshInstance3D.new()
@@ -93,6 +99,10 @@ func _ready():
 	hud.add_theme_constant_override("outline_size",6)
 	hud.add_theme_font_size_override("font_size",18)
 	setup_guide()
+	add_child(pause_menu)
+	pause_menu.setup(eye,shovel)
+	feet = elevation(eye.position)
+	eye.position.y = feet+view_height
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func cylinder(parent, pos, bottom, top, height, color):
@@ -208,18 +218,25 @@ func _input(event):
 		wait_release = true
 		return
 	if event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().set_input_as_handled()
+		hold = 0
+		wait_release = true
+		pause_menu.open()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE and grounded:
+		vertical_speed = 6.2
+		grounded = false
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		eye.rotation.y -= event.relative.x*0.0025
 		eye.rotation.x = clampf(eye.rotation.x-event.relative.y*0.0025,-1.52,1.4)
 	if event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			cooldown = 0.25
-		elif event.button_index==MOUSE_BUTTON_WHEEL_UP:
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP:
 			radius = minf(2,radius+0.125)
 		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-			radius = maxf(0.5,radius-0.125)
+			radius = maxf(0.25,radius-0.125)
+		elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			cooldown = 0.25
 	if event is InputEventKey and event.pressed and event.keycode==KEY_Z and history:
 		var last = history.pop_back()
 		heights = last[0]
@@ -244,15 +261,11 @@ func _process(dt):
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		hud.text = "Click to resume"
 		return
-	var direction := Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*4
-	eye.position.x = clampf(eye.position.x,-15,15)
-	eye.position.z = clampf(eye.position.z,-15,15)
-	eye.position.y = elevation(eye.position)+1.65
+	move_player(dt,Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C))
 	cooldown = maxf(0,cooldown-dt)
 	shovel.rotation.x = 1.16+0.45*sin(PI*cooldown/0.25)
 	marker.clear_surfaces()
-	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Left  Dig     Right  Deposit     Hold E  Jump     F  Smooth     Wheel  Size     Z  Undo     Esc  Cursor" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
+	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Space  Jump     Ctrl / C  Crouch     Esc  Pause\nLeft  Dig     Right  Deposit     Hold E  Designs     F  Smooth     Wheel  Size     Z  Undo" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
 	var hit := false
 	for step in range(1,121):
 		var p := eye.position-eye.basis.z*step*0.05
@@ -287,8 +300,8 @@ func setup_guide():
 	outline.material_override = ink_guide
 	add_child(outline)
 	add_child(guide)
-	guide.position = Vector2(260,588)
-	guide.size = Vector2(760,110)
+	guide.position = Vector2(190,570)
+	guide.size = Vector2(900,128)
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	guide.add_theme_font_size_override("font_size",20)
@@ -299,7 +312,7 @@ func setup_guide():
 	guide.hide()
 
 func preview(choice: int, angle: float):
-	plan = JumpPlan.new(self,anchor,angle,choice)
+	plan = JumpPlan.new(self,anchor,angle,choice,tier)
 	plan.draw(self,wire)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
 	show_guide()
@@ -311,15 +324,15 @@ func show_guide():
 		for i in JumpPlan.NAMES.size():
 			var item := "%d  %s" % [i+1,JumpPlan.NAMES[i]]
 			title += ("[ "+item+" ]" if i==plan.kind else item)+"      "
-		guide.text = title+"\n"
+		guide.text = JumpPlan.TIERS[tier]+"     /     "+title+"\n"
 		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights))]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
-		guide.text += "\nWheel  Browse     A / D  Rotate     Enter  Select     Esc  Cancel"
+		guide.text += "\nWheel  Browse     W / S  Size     A / D  Rotate     Enter  Select     Esc  Cancel"
 	elif plan:
 		var missing := plan.remaining(heights)
 		var ready := missing<=0.00001
 		var percent := 100 if ready else clampi(floori(100*(1-missing/plan.required)),0,99)
 		ink_guide.albedo_color = Color("8df5ac" if ready else "ffce72")
-		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
+		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [JumpPlan.TIERS[plan.tier]+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
 		guide.text += "Aim inside the outline and hold E to smooth" if ready else "Add %.2f m³ inside the outline with right-click" % (ceilf(missing*100)/100)
 		guide.text += "\nX  Cancel design"
 	else:
@@ -345,6 +358,8 @@ func menu_input(event):
 			KEY_ESCAPE, KEY_X:
 				clear_design()
 				return
+			KEY_W, KEY_S:
+				tier = clampi(tier+(1 if event.keycode==KEY_W else -1),0,JumpPlan.TIERS.size()-1)
 			KEY_A, KEY_D:
 				heading += deg_to_rad(15 if event.keycode==KEY_A else -15)
 			KEY_1, KEY_2, KEY_3:
@@ -401,3 +416,22 @@ func design_action(p: Vector3, dt: float):
 		notice_time = 0
 		marker.clear_surfaces()
 		preview(0,heading)
+
+func move_player(dt: float, crouch: bool):
+	var direction := Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	var speed := 2.0 if crouch else 4.0
+	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
+	eye.position.x = clampf(eye.position.x,-15,15)
+	eye.position.z = clampf(eye.position.z,-15,15)
+	var floor_y := elevation(eye.position)
+	if grounded and feet-floor_y<0.16:
+		feet = floor_y
+	else:
+		vertical_speed -= 18.0*dt
+		feet += vertical_speed*dt
+		grounded = feet<=floor_y
+		if grounded:
+			feet = floor_y
+			vertical_speed = 0
+	view_height = move_toward(view_height,1.0 if crouch else 1.65,dt*4.5)
+	eye.position.y = feet+view_height
