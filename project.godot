@@ -2,6 +2,10 @@ config_version=5
 [application]
 config/name="Trailforge"
 run/main_scene="res://forest.tscn"
+boot_splash/image="res://branding/splash.png"
+boot_splash/bg_color=Color(0.945, 0.796, 0.588, 1)
+boot_splash/minimum_display_time=1200
+config/icon="res://branding/icon.png"
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

@@ -1,4 +1,4 @@
-# Trailforge
+# ![TrailForge](branding/logo.png)
 
 A first-person mountain bike trail sculpting sandbox. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
 
