@@ -6,7 +6,7 @@ const DEFAULTS = {
 	"Jump": KEY_SPACE, "Sprint": KEY_SHIFT, "Crouch": KEY_CTRL, "Alt crouch": KEY_C,
 	"Dig": -MOUSE_BUTTON_LEFT, "Deposit": -MOUSE_BUTTON_RIGHT,
 	"Design": KEY_E, "Drone": KEY_B, "Smooth": KEY_F, "Undo": KEY_Z, "Cancel plan": KEY_X,
-	"Larger brush": -MOUSE_BUTTON_WHEEL_UP, "Smaller brush": -MOUSE_BUTTON_WHEEL_DOWN
+	"Larger brush": -MOUSE_BUTTON_WHEEL_UP, "Smaller brush": -MOUSE_BUTTON_WHEEL_DOWN, "Noclip": KEY_L
 }
 const MOUSE_NAMES = ["","Left mouse","Right mouse","Middle","Wheel up","Wheel down","Wheel left","Wheel right","Mouse 4","Mouse 5"]
 var keys := DEFAULTS.duplicate()
@@ -39,12 +39,12 @@ func setup(config: ConfigFile, on_back: Callable):
 	add_child(grid)
 	for action in DEFAULTS:
 		keys[action] = config.get_value("keys",action,DEFAULTS[action])
-		# Older saves may already use B. Pick an unused key for the new shortcut.
-		if action=="Drone" and not config.has_section_key("keys",action):
+		# Older saves may already use B or L. Pick an unused key for the new shortcut.
+		if action in ["Drone","Noclip"] and not config.has_section_key("keys",action):
 			var used := []
 			for other in DEFAULTS:
-				if other!=action: used.append(config.get_value("keys",other,DEFAULTS[other]))
-			for code in range(KEY_B,KEY_Z+1):
+				if other!=action: used.append(keys[other] if buttons.has(other) else config.get_value("keys",other,DEFAULTS[other]))
+			for code in [DEFAULTS[action]]+range(KEY_B,KEY_Z+1):
 				if not used.has(code):
 					keys[action] = code
 					break
@@ -115,7 +115,7 @@ func bind_event(event):
 		return
 	var other = keys.find_key(code)
 	# Wheel ticks have no held state. Keep them on single-press actions.
-	var single := ["Drone","Jump","Undo","Cancel plan","Larger brush","Smaller brush"]
+	var single := ["Noclip","Drone","Jump","Undo","Cancel plan","Larger brush","Smaller brush"]
 	if (-code in [4,5,6,7] and listening not in single) or (other!=null and -keys[listening] in [4,5,6,7] and other not in single):
 		hint.text = "Use a key or a regular mouse button for a held action."
 		return

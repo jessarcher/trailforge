@@ -23,7 +23,7 @@ var first_ride := 0.0
 var archived := {}
 
 func available(index: int) -> bool:
-	return index==preload("res://big_air.gd").MAP or (index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index])
+	return index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]
 
 func unlock(level: int):
 	stage = level
@@ -183,7 +183,7 @@ func load_game() -> int:
 	finished = data.finished
 	trails = data.trails
 	archived = data.maps
-	return data.map if data.map<MAP_STAGE.size() and available(data.map) else 0
+	return data.map if available(data.map) else 0
 
 func save(world):
 	if not dirty or path=="": return

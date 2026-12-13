@@ -10,6 +10,7 @@ func run():
 	# Exercise defaults without changing the player's stored settings.
 	game.pause_menu.settings_path = "user://test-view-%d.cfg" % OS.get_process_id()
 	game.pause_menu.save_enabled = false
+	game.jumps.path = "user://jump-test-%d.cfg" % OS.get_process_id()
 	root.add_child(game)
 	game.controls.reset()
 	var start = game.elevation(Vector3.ZERO)
@@ -53,9 +54,11 @@ func run():
 	print("Three scoops, overflow, undo and deposit: ",ok)
 	var dirt := check_starter_dirt(game)
 	print("Reduced dirt, fill estimate and deposit undo: ",dirt)
+	var flight := check_flight(game)
+	print("God Mode flight and noclip: ",flight)
 	var summit := check_summit(game)
 	print("Summit Send, six bikes coasting and pedalling: ",summit)
-	ok = ok and dirt and summit
+	ok = ok and dirt and flight and summit
 	game.career = load("res://career.gd").new()
 	game.career.path = ""
 	game.pause_menu.career = game.career
@@ -693,7 +696,7 @@ func check_preview(preview) -> bool:
 func check_tricks(game) -> bool:
 	var track := Track.new()
 	var bike = game.bike
-	for expected in ["Backflip","Front flip","Whip","Missed the rotation","Landed sideways"]:
+	for expected in ["Backflip","Front flip","Whip","180°","360°","Missed the rotation","Landed sideways"]:
 		bike.hide()
 		bike.mount(game,0,game.pause_menu.bike_colours())
 		bike.position = Vector3.UP*bike.radius
@@ -708,11 +711,27 @@ func check_tricks(game) -> bool:
 			if expected=="Backflip" and frame<86: flip = 1
 			if expected=="Front flip" and frame<86: flip = -1
 			if expected=="Missed the rotation" and frame<22: flip = 1
-			var sideways: bool = expected=="Landed sideways" or (expected=="Whip" and frame<35)
-			bike.advance(track,1.0/60,-flip,float(sideways),false)
+			var steer := 0.0
+			if expected=="Landed sideways" and frame<20: steer = 1
+			if expected=="Whip" and frame<12: steer = 1
+			if expected=="180°" and frame<38: steer = -1
+			if expected=="360°" and frame<75: steer = 1
+			bike.advance(track,1.0/60,-flip,steer,false)
 		if bike.crashed:
 			if bike.reason!=expected: return false
 		elif not bike.on_ground or bike.trick!=expected: return false
+		elif bike.fakie!=(expected=="180°"): return false
+		elif bike.speed<=0 or absf(bike.yaw)>0.05: return false
+		if expected=="180°":
+			bike.advance(track,1.5,0,0,true)
+			if bike.fakie or bike.crashed: return false
+	# A long drop permits multiple turns in either direction.
+	for side in [-1,1]:
+		bike.reset_motion(track)
+		bike.position.y += 40
+		bike.on_ground = false
+		bike.advance(track,2.7,0,side,false)
+		if bike.whip*side<TAU*2 or bike.crashed: return false
 	return true
 
 func check_handling(game) -> bool:
@@ -847,7 +866,7 @@ func check_physics19(game) -> bool:
 	bike.lift = 7.9
 	bike.advance(hill,0.6,0,0,false)
 	bike.advance(hill,0.4,-1,0,false)
-	if absf(bike.spin)>0.45: return false
+	if absf(bike.spin)<0.9: return false
 	game.stop_ride()
 	return true
 
@@ -1093,7 +1112,7 @@ func check_career(game) -> bool:
 		for j in 3:
 			c.complete(map,game.JumpPlan.new(game,Vector3(j*8,0,0),0,0))
 		if not c.finished[map]: return false
-	if game.level()!=4 or game.scoop_limit!=10 or game.stroke_time>=0.25: return false
+	if c.available(4) or game.level()!=4 or game.scoop_limit!=10 or game.stroke_time>=0.25: return false
 	tool.chop(0)
 	if tool.logs!=4: return false
 	return true
@@ -1239,15 +1258,63 @@ func check_starter_dirt(game) -> bool:
 	print("Starter tabletop: ",loads," scoops")
 	return true
 
+func check_flight(game) -> bool:
+	var menu = game.pause_menu
+	key(game,KEY_SPACE)
+	key(game,KEY_SPACE)
+	key(game,KEY_L)
+	if game.flying or game.noclip: return false
+	menu.set_god_mode(true)
+	key(game,KEY_SPACE)
+	game.jump_tap = 0
+	key(game,KEY_SPACE)
+	if game.flying: return false
+	key(game,KEY_SPACE)
+	if not game.flying or game.noclip or game.grounded: return false
+	game.eye.rotation.x = 0
+	game.fly_player(Vector3.UP,0.1)
+	var y: float = game.feet
+	game.move_player(0.1,false)
+	if not is_equal_approx(game.feet,y): return false
+	for i in 4: game.fly_player(Vector3.DOWN,0.1)
+	var floor_y: float = game.elevation(game.eye.position)
+	if not is_equal_approx(game.feet,floor_y): return false
+	key(game,KEY_L)
+	for i in 3: game.fly_player(Vector3.DOWN,0.1)
+	if not game.noclip or game.eye.position.y>=floor_y: return false
+	key(game,KEY_L)
+	if game.noclip or game.feet<floor_y: return false
+	key(game,KEY_L)
+	key(game,KEY_SPACE)
+	key(game,KEY_SPACE)
+	if game.flying or game.noclip: return false
+	key(game,KEY_SPACE)
+	key(game,KEY_SPACE)
+	game.start_ride(0,menu.bike_colours())
+	if game.flying: return false
+	game.stop_ride(false)
+	key(game,KEY_SPACE)
+	key(game,KEY_SPACE)
+	key(game,KEY_L)
+	menu.set_god_mode(false)
+	return not game.flying and not game.noclip
+
 func check_summit(game) -> bool:
 	var menu = game.pause_menu
 	var bike = game.bike
 	var previous: PackedFloat32Array = game.heights.duplicate()
 	menu.open()
 	menu.open_maps()
+	if menu.map_buttons[4].visible or menu.descriptions[4].visible: return false
+	menu.visit(4)
+	game.switch_map(4)
+	if game.map_id!=0: return false
+	menu.close_trail_menu()
+	menu.set_god_mode(true)
+	menu.open_maps()
 	if not menu.map_buttons[4].visible or menu.map_buttons[4].disabled: return false
 	menu.map_buttons[4].pressed.emit()
-	if game.map_id!=4 or not bike.visible or game.EXTENT!=96 or menu.god_mode: return false
+	if game.map_id!=4 or not bike.visible or game.EXTENT!=96 or not menu.god_mode: return false
 	if not game.timber.trunks[0].visible: return false
 	var course = game.course
 	if game.elevation(course.line(0))-game.elevation(course.line(114))<80: return false
@@ -1262,17 +1329,32 @@ func check_summit(game) -> bool:
 			for frame in 60*18:
 				var s: float = course.locate(bike.position).x
 				var air: float = bike.air_time
-				bike.advance(game,1.0/60,pedal if s<180 else 0.0,0,s>187)
+				bike.advance(game,1.0/60,pedal if s<180 else 0.0,0,s>course.FINISH+6)
 				if bike.crashed: return false
 				if air==0 and bike.air_time>0: start = s
 				if bike.on_ground and air>1.0:
-					if s<course.CATCH or s>course.RUNOUT or s-start<30: return false
+					if s<course.CATCH or s>course.RUNOUT or s-start<18 or s-start>39 or air<1.65: return false
 					landed = true
 				if landed and bike.speed<0.1:
 					stopped = true
 					break
 			if not landed or not stopped: return false
+			if game.jumps.last.y<12 or game.jumps.last.z<1.65: return false
+			if game.jumps.best.x<game.jumps.last.x: return false
+	var best: Vector3 = game.jumps.best
+	key(game,KEY_R)
+	if game.jumps.last!=Vector3.ZERO or game.jumps.best!=best: return false
+	bike.jump_landed.emit(Vector3(best.x+1,1,0.5))
+	if game.jumps.best!=best+Vector3.RIGHT: return false
 	game.reset_map()
 	if game.heights!=course.built_heights: return false
-	game.switch_map(0)
-	return game.EXTENT==24 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0
+	menu.set_god_mode(false)
+	bike.jump_landed.emit(Vector3(500,500,500))
+	if game.jumps.best!=best+Vector3.RIGHT: return false
+	var other = load("res://jump_hud.gd").new()
+	other.path = game.jumps.path
+	game.add_child(other)
+	var persisted: bool = other.best==game.jumps.best
+	other.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.jumps.path))
+	return persisted and game.map_id==0 and game.EXTENT==24 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0

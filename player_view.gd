@@ -60,7 +60,7 @@ func position_camera():
 	var end := anchor
 	for i in range(1,15):
 		var p := anchor+arm*(i/14.0)
-		if p.y<world.elevation(p)+0.24 or world.tree_contact(p,0.12): break
+		if not world.noclip and (p.y<world.elevation(p)+0.24 or world.tree_contact(p,0.12)): break
 		end = p
 	follow.position = end
 	follow.look_at(eye.position-eye.basis.z*3.35)

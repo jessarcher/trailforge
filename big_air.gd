@@ -4,11 +4,13 @@ const MAP := 4
 const START := Vector3(88,0,88)
 const DIR := Vector3(-1,0,-1)*0.70710678118
 const RIGHT := Vector3(1,0,-1)*0.70710678118
-const FINISH := 208.0
+const FINISH := 196.0
 const FLAT := 114.0
 const RAMP := 126.0
-const LIP := RAMP+9.0*sqrt(5.0)*1.8*0.76
-const CATCH := 186.0
+const TAKEOFF_LENGTH := 36.0
+const LIP := RAMP+TAKEOFF_LENGTH*0.76
+const CATCH := 175.0
+const LANDING_LENGTH := 56.0
 const RUNOUT := 222.0
 
 func _init():
@@ -18,8 +20,8 @@ func _init():
 		[0,"Summit Send","Point straight downhill and coast"],
 		[70,"The chute","Stay centred  •  No hop needed"],
 		[FLAT,"Run-in","Let the lip do the work"],
-		[LIP,"Big air","Aim for the white flags"],
-		[CATCH,"Runout","Brake up the hill"]]
+		[LIP,"Big air","A / D to spin  •  Aim for the white flags"],
+		[CATCH,"Runout","Brake after the finish gate"]]
 
 func line(s: float) -> Vector3:
 	return START+DIR*s
@@ -40,6 +42,15 @@ static func ground(s: float) -> float:
 	var out := maxf(0,s-RUNOUT)
 	return rise+0.025*out*out-28
 
+# Progressive resistance in the approach keeps fast runs on the catch.
+# Ease in through the transition and taper the target speed up the lip.
+func run_in_drag(p: Vector3, speed: float) -> float:
+	var s := locate(p).x
+	if s<90 or s>=RAMP+28 or absf(p.dot(RIGHT))>7: return 0
+	var climb := clampf((s-RAMP)/28,0,1)
+	var target := 24-12*climb*climb
+	return 3*maxf(0,speed-target)*smoothstep(90,112,s)
+
 func shape(world):
 	# Rotate the run across the diagonal to use the full length of the valley.
 	var span: int = 2*world.N-1
@@ -59,8 +70,12 @@ func build(world):
 	for row in world.N:
 		for col in range(maxi(0,row-31),mini(world.N,row+32)):
 			world.packed[row*world.N+col] = 1
-	var takeoff := Plan.new(world,line(RAMP+9*sqrt(5.0)*0.9),start_yaw,1,5,false,Vector3(1.2,1.2,1.8))
-	var landing := Plan.new(world,line(CATCH+14*sqrt(5.0)*1.50*0.27),start_yaw,5,5,false,Vector3(1,0.88,1.50))
+	# A steep nine-metre takeoff faces a raised landing. Use the same
+	# kicker and landing profiles as the construction tools.
+	var takeoff := Plan.new(world,line(RAMP+TAKEOFF_LENGTH*0.5),start_yaw,1,8,false,
+		Vector3(1,9.0/(8*0.65),TAKEOFF_LENGTH/(9*sqrt(8.0))),0,1.5)
+	var landing := Plan.new(world,line(CATCH+LANDING_LENGTH*0.27),start_yaw,5,8,false,
+		Vector3(1,12.0/(8*0.92),LANDING_LENGTH/(14*sqrt(8.0))))
 	takeoff.finish(world)
 	landing.finish(world)
 	snapshot(world)
@@ -104,7 +119,7 @@ func decorate(world):
 			beam(tip,tip-Vector3.UP*1.7,0.64,stripe,0.12)
 			beam(tip-Vector3.UP*1.15,tip-Vector3.UP*1.26,0.67,INK,0.16)
 		# A distance scale beside the landing is visible from the air.
-		for distance in range(30,66,5):
+		for distance in range(20,51,5):
 			var marker: Vector3 = line(LIP+distance)+RIGHT*side*3.85
 			marker.y = world.elevation(marker)+1.0
 			beam(marker-Vector3.UP*1.4,marker,0.11,WHITE)

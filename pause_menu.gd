@@ -262,7 +262,7 @@ func open_maps():
 	main.hide()
 	maps.show()
 	for i in MAPS.size():
-		var hidden := i==preload("res://flow_line.gd").MAP and not god_mode
+		var hidden: bool = i>=career.MAP_STAGE.size() and not god_mode
 		map_buttons[i].visible = not hidden
 		descriptions[i].visible = not hidden
 		if hidden: continue

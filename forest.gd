@@ -47,6 +47,7 @@ var eye := Camera3D.new()
 var shovel := Node3D.new()
 var marker := ImmediateMesh.new()
 var hud := Label.new()
+var jumps := preload("res://jump_hud.gd").new()
 var fps := Label.new()
 var hints := Label.new()
 var alerts := Label.new()
@@ -60,6 +61,9 @@ var pause_menu := preload("res://pause_menu.gd").new()
 var feet := 0.0
 var vertical_speed := 0.0
 var grounded := true
+var flying := false
+var noclip := false
+var jump_tap := 0.0
 var view_height := 1.65
 var bob_phase := 0.0
 var bob_amplitude := 0.0
@@ -193,6 +197,9 @@ func _ready():
 	show_frame_rate(pause_menu.show_fps.button_pressed)
 	pause_menu.god_mode_changed.connect(change_access)
 	add_child(progress)
+	add_child(jumps)
+	bike.motion_reset.connect(jumps.reset_attempt)
+	bike.jump_landed.connect(func(result: Vector3): jumps.record(result,map_id==BigAir.MAP))
 	career.restore(self)
 	ready_to_save = true
 	add_child(view)
@@ -445,6 +452,7 @@ func _input(event):
 		wait_release = true
 		buffered = 0
 		bike.cancel_hop()
+		jump_tap = 0
 		pause_menu.open()
 		return
 	if bike.visible:
@@ -461,6 +469,9 @@ func _input(event):
 		elif controls.released(event,"Jump"):
 			bike.release_hop()
 		return
+	if flying and controls.pressed(event,"Noclip"):
+		set_noclip(not noclip)
+		return
 	if controls.pressed(event,"Drone") and not plan:
 		var centre := eye.position-Vector3.BACK.rotated(Vector3.UP,eye.rotation.y)*3
 		centre.x = clampf(centre.x,-EXTENT+1,EXTENT-1)
@@ -471,9 +482,14 @@ func _input(event):
 		buffered = -1 if controls.pressed(event,"Dig") else 1
 		buffer_time = 0.24
 	controls.handle_toggle(event)
-	if controls.pressed(event,"Jump") and grounded:
-		vertical_speed = 6.2
-		grounded = false
+	if controls.pressed(event,"Jump"):
+		if pause_menu.god_mode and jump_tap>0:
+			set_flight(not flying)
+			return
+		if pause_menu.god_mode: jump_tap = 0.32
+		if grounded:
+			vertical_speed = 6.2
+			grounded = false
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		eye.rotation.y -= event.relative.x*0.0025
 		eye.rotation.x = clampf(eye.rotation.x-event.relative.y*0.0025,-1.52,1.4)
@@ -514,7 +530,11 @@ func show_frame_rate(enabled: bool):
 
 func _process(dt):
 	career.toast_time = maxf(0,career.toast_time-dt)
+	jump_tap = maxf(0,jump_tap-dt)
 	tick(dt)
+	if flying and not choosing:
+		hud.text = "GOD MODE    /    "+("NOCLIP" if noclip else "FLIGHT")
+		hints.text = "%s   Rise (double tap to land)      %s   Descend      %s   Boost      %s   Toggle noclip" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint"),controls.label("Noclip")]
 	if career.dirty and not course:
 		career.elapsed += dt
 		if career.elapsed>=4: career.save(self)
@@ -525,6 +545,7 @@ func _process(dt):
 		if course: course.update_station(bike.position if bike.visible else eye.position)
 		progress.refresh(self,size)
 	hud.position.y = progress.position.y+progress.size.y+8 if progress.visible else 20
+	jumps.refresh(bike,map_id==BigAir.MAP,full and not choosing and not view.boarding,size.x,hud.position.y,dt)
 	alerts.position.y = hud.position.y+55
 	hud.visible = not choosing and (full or (bike.visible and pause_menu.hud_mode.selected==1))
 	if bike.visible and not full: hud.text = "%d km/h" % roundi(Vector2(bike.speed,bike.slip).length()*3.6)
@@ -558,6 +579,7 @@ func tick(dt):
 			if career.stage!=old_stage: change_access(false)
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
+		elif bike.fakie: state = "FAKIE"
 		elif bike.charging: state = "LOAD  %d%%" % roundi(100*bike.preload_amount)
 		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
 		elif bike.skid>0.55: state = "DRIFT" if absf(bike.slip)>0.4 else "SKID"
@@ -566,9 +588,9 @@ func tick(dt):
 		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hold / release hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if not bike.on_ground:
-			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Whip     Release to straighten" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
+			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Spin     Aim for 180° or 360°" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
 			if bike.held_at_launch!=0: hints.text += "    •    Release pedal first"
-			hud.text = "AIR    /    %.2f s     •     %d° rotation    •    %d° sideways" % [bike.air_time,roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
+			hud.text = "AIR    /    %d km/h     •     %d° flip    •    %d° spin" % [roundi(absf(bike.speed)*3.6),roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
 		elif bike.charging:
 			hints.text = "Release %s to hop     •     Time it with the lip" % controls.label("Jump")
 		elif bike.trick_time>0:
@@ -873,8 +895,47 @@ func begin_design(p: Vector3):
 	marker.clear_surfaces()
 	preview(0,heading)
 
+func set_noclip(enabled: bool):
+	noclip = enabled and flying
+	if noclip: return
+	# Surface safely if collisions are restored inside a hill or tree.
+	feet = maxf(feet,elevation(eye.position))
+	eye.position.y = feet+view_height
+	while tree_contact(eye.position,0.25):
+		feet += 0.5
+		eye.position.y = feet+view_height
+
+func set_flight(enabled: bool):
+	jump_tap = 0
+	if flying==enabled: return
+	if noclip: set_noclip(false)
+	flying = enabled
+	grounded = false
+	vertical_speed = 0
+	bob_amplitude = 0
+	controls.clear_latches()
+
+func fly_player(direction: Vector3, dt: float):
+	var climb := int(controls.held("Jump"))-int(controls.held("Crouch") or controls.held("Alt crouch"))
+	var motion := (eye.basis*direction+Vector3.UP*climb).normalized()
+	var delta := motion*minf(dt,0.1)*(24 if controls.active("Sprint") else 9)
+	# Short steps prevent boosting through a thin trunk with collisions on.
+	var steps := maxi(1,ceili(delta.length()/0.2))
+	for i in steps:
+		var point := eye.position+delta/steps
+		point.x = clampf(point.x,1-EXTENT,EXTENT-1)
+		point.z = clampf(point.z,1-EXTENT,EXTENT-1)
+		if not noclip:
+			point.y = maxf(point.y,elevation(point)+view_height)
+			if tree_contact(point,0.25): break
+		eye.position = point
+	feet = eye.position.y-view_height
+
 func move_player(dt: float, crouch: bool):
 	var direction := Vector3(int(controls.held("Right"))-int(controls.held("Left")),0,int(controls.held("Back"))-int(controls.held("Forward")))
+	if flying:
+		fly_player(direction,dt)
+		return
 	var speed := 2.0 if crouch else (7.5 if controls.active("Sprint") else 4.0)
 	var previous := eye.position
 	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
@@ -908,6 +969,7 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
 func start_ride(index: int, colours: Array, person := 0, fit := 1):
+	set_flight(false)
 	var starting := not bike.visible
 	var walking := get_viewport().get_camera_3d().transform
 	timber.equip(false)
@@ -954,6 +1016,7 @@ func stop_ride(animate := true):
 	wait_release = true
 
 func reset_map():
+	set_flight(false)
 	if not switching and not course: career.reset_map(map_id)
 	stop_ride(false)
 	timber.equip(false)
@@ -1035,6 +1098,7 @@ func make_terrain():
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
 	if index<0 or index>=pause_menu.MAPS.size(): return
+	set_flight(false)
 	if index==map_id:
 		if bike.visible:
 			bike.yaw = course.start_yaw if course else 0
@@ -1120,7 +1184,10 @@ func tyre_surface(p: Vector3) -> Vector2:
 	var i := z*N+x
 	if packed[i]==2: return Vector2(0.96,0.095)
 	if loose.has(i): return Vector2(0.63,0.58)
-	if packed[i]==1: return Vector2(1.14,0.13)
+	if packed[i]==1:
+		var drag := 0.13
+		if map_id==BigAir.MAP: drag += course.run_in_drag(p,bike.speed)
+		return Vector2(1.14,drag)
 	if absf(heights[i]-original[i])>0.005: return Vector2(0.81,0.38)
 	return Vector2(0.88,0.32)
 
@@ -1153,6 +1220,7 @@ func show_area():
 		chunks[id].visible = maxf(absf(cx),absf(cz))<EXTENT
 
 func change_access(god: bool):
+	if not god: set_flight(false)
 	if not god and not career.available(map_id): switch_map(0)
 	if displayed_extent!=EXTENT:
 		displayed_extent = EXTENT

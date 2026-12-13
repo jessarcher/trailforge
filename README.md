@@ -43,6 +43,8 @@ After you solve the hidden trail puzzle once, a **God Mode** switch stays in the
 
 God Mode temporarily opens every map, design, tool and Sandbox perk. It also gives unlimited logs and dirt, and one deposit fills an outline. Your edits stay on the map. Career credit pauses until you turn God Mode off. If your current map is still locked, you return to Alpine Clearing.
 
+On foot in God Mode, **double-tap Space** to start or stop flying. Use **WASD** and the mouse to fly, **Space** to rise, **Ctrl** to descend and **Shift** to boost. Press **L** while flying to pass through terrain and trees. Press it again to restore collisions. The outer map boundary stays in place. Mounting a bike or leaving God Mode turns off flight and noclip. You can rebind Jump and Noclip in Controls.
+
 ## Choose a map
 
 Open **Esc → Choose map**. Select your current map to return to the start without losing any work.
@@ -53,7 +55,9 @@ Open **Esc → Choose map**. Select your current map to return to the start with
 | Gumtree Ridge | Rolling Australian bush, pale gums and dry grass |
 | Gravity Run | A steep descent through pines with an average grade of 39% |
 
-**Summit Send** is a bonus ride available from the start. The chute drops 83 m, levels out for 12 m and feeds a 3.9 m kicker. Coast straight down for your first run. The amber flags mark takeoff and the white flags mark the start of the landing. Brake on the runout. Press **R** on the bike to try again. The ride leaves career progress alone and edits reset when you leave.
+With **God Mode** on, choose **Summit Send** to practise big air. Coast down the 83 m descent, through the flat run-in and up the 9 m kicker. The approach adds rolling resistance to help you land on the raised downslope. Amber flags mark takeoff and white flags mark the landing. Brake after the finish gate. Press **R** on the bike to try again. Turning off God Mode returns you to Alpine Clearing. Course edits reset when you leave.
+
+With the full HUD, every bike jump shows horizontal distance, peak clearance above the terrain and airtime. The numbers update in flight and stay up for five seconds after landing. On Summit Send, you can always see your last jump and your personal best in each category while riding. Gold numbers mark new records. Only successful Summit Send landings update the records, saved locally in `user://summit-bests.cfg`.
 
 ![Gravity Run with the speed-only HUD](docs/gravity.png)
 
@@ -112,7 +116,8 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 - Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Balance with small forward and backward mouse movements. Cadence, slope and the bike’s wheelbase influence the lift. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
 - Hold **Ctrl** as you enter a roller, then release on the downslope to pump.
 - **Hold Space** to compress on the bike. **Release** just before leaving the lip to hop. The load meter fills in about 0.36 seconds and stays full while held on the ground. A quick tap gives a smaller hop. Wheel bindings always give the small hop.
-- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Start a flip in the first third of a second after takeoff with **W** for a front flip or **S** for a backflip. Late inputs only trim your pitch. Braking a spinning wheel in the air nudges the nose down. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Aim for about 1.5 seconds of airtime. Start letting go around 320° so the remaining momentum carries you into the landing. Flat-ground hops only give enough time for small tweaks.
+- Tap **A / D** for a whip. Hold either to keep spinning. Let go a little before your target angle to slow the rotation. Land a 180° or 540° to roll backwards (fakie). Brake to a stop or spin another half turn to ride forwards. A 360° or 720° puts you back facing down the trail.
+- **W / S** control front flips and backflips throughout a jump. If you're pedalling at takeoff, release **W** and press it again to start rotating. Hold **Ctrl** to tuck and rotate faster. For a single flip, aim for about 1.5 seconds of airtime and release around 320°. Braking a spinning wheel in the air nudges the nose down.
 - Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls, tree strikes and hitting the map edge at speed can throw you off. Up to 10° sideways, the tyres straighten out along the original line. On bigger whips the chase camera follows the slide smoothly as grip returns. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
