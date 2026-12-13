@@ -60,5 +60,20 @@ void fragment() {
 		NORMAL = normalize(surface + mask*relief*0.58);
 	}
 	ROUGHNESS = 0.94 - 0.11*mask;
+	// Plank coordinates follow the design even around a bend.
+	if (UV2.x>0.48) {
+		float board = UV.y / 0.19;
+		float id = floor(board);
+		float variation = seed_at(vec2(id,8.12)).x;
+		vec2 fibre = vec2(UV.x*0.28, UV.y*3.1+0.019*sin(UV.x*5.0)+variation);
+		float streak = texture(grain, fibre).r;
+		vec3 timber = mix(vec3(0.43,0.24,0.12),vec3(0.81,0.57,0.309),0.22+0.36*variation+0.4*streak);
+		float seam = abs(fract(board)-0.5);
+		float aa = clamp(footprint*3.2,0.008,0.22);
+		timber *= 1.0-0.66*smoothstep(0.464-aa,0.464+aa,seam);
+		float nail = length(vec2((fract(UV.x/0.64+0.5)-0.5)*0.64,(fract(board)-0.5)*0.19));
+		base = mix(timber,vec3(0.23,0.22,0.2),1.0-smoothstep(0.006,0.011+min(0.006,footprint),nail));
+		ROUGHNESS = 0.78;
+	}
 	ALBEDO = max(base,vec3(0.0));
 }

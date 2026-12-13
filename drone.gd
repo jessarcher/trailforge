@@ -7,6 +7,7 @@ var browse := Button.new()
 var panel := PanelContainer.new()
 var info := Label.new()
 var place := Button.new()
+var wood := CheckButton.new()
 var knobs: Array[HSlider] = []
 var captions: Array[Label] = []
 var choices: Array[Button] = []
@@ -110,17 +111,24 @@ func setup(world):
 	game.merge_button.focus_mode = Control.FOCUS_NONE
 	game.merge_button.toggled.connect(game.resize_preview)
 	stack.add_child(game.merge_button)
+	wood.text = "Wood"
+	wood.focus_mode = Control.FOCUS_NONE
+	wood.toggled.connect(game.resize_preview)
+	stack.add_child(wood)
 	place.text = "Place outline   [Enter]"
 	place.modulate = Color("ffda91")
 	place.focus_mode = Control.FOCUS_NONE
 	place.custom_minimum_size.y = 42
 	place.pressed.connect(game.place_design)
-	stack.add_child(place)
+	var actions := HBoxContainer.new()
+	stack.add_child(actions)
+	place.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(place)
 	var cancel := Button.new()
 	cancel.text = "Cancel   [Esc]"
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(game.clear_design)
-	stack.add_child(cancel)
+	actions.add_child(cancel)
 	add_child(info)
 	card(info)
 	info.position = Vector2(338,586)
@@ -200,14 +208,23 @@ func refresh(plan: Plan):
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
 	game.merge_button.visible = plan.overlaps and plan.kind!=Plan.HOLE
-	place.disabled = not plan.valid
+	wood.visible = plan.kind!=Plan.HOLE
+	var timber_build := wood.visible and wood.button_pressed
+	wood.text = "Wood    •    %d / %d logs" % [game.timber.logs,plan.log_cost()]
+	place.text = "Build   [Enter]" if timber_build else "Outline   [Enter]"
+	place.disabled = not plan.valid or game.blocked or plan.touches_wood or (timber_build and game.timber.logs<plan.log_cost())
 	var volume: float = plan.remaining(game.heights)
 	var soil := "%.2f m³ to add" % maxf(0,volume-game.spare_soil) if volume>=0 else "%.2f m³ recovered" % -volume
+	if timber_build:
+		var shortfall: int = plan.log_cost()-game.timber.logs
+		soil = "Wood    •    %d logs" % plan.log_cost() if shortfall<=0 else "Need %d more logs" % shortfall
 	info.text = "%s    /    %.2f m wide    •    %.2f m long    •    %.2f m %s    /    %s" % [Plan.NAMES[plan.kind],plan.size.x,plan.size.z,plan.size.y,"deep" if plan.kind==Plan.HOLE else "high",soil]
+	if game.blocked: info.text = "Tree in the way. Move the outline or cut the tree with the axe."
+	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."
 	info.text += "\nWASD   Fly     Space / Ctrl   Up / down     Shift   Fast     Right drag   Look     Wheel   Fly closer / back"
 	info.text += "\nLeft drag   Place     Q / E   Rotate     Arrows   Nudge     G   Snap     F   Frame design     Home   Builder"
-	info.modulate = Color.WHITE if plan.valid else Color("ffb3a5")
+	info.modulate = Color.WHITE if not place.disabled else Color("ffb3a5")
 	draw_surface(plan)
 	draw_grid()
 
@@ -233,6 +250,7 @@ func constrain_camera():
 	camera.position = p
 
 func fly(dt: float):
+	info.position.y = get_viewport().get_visible_rect().size.y-134
 	var x := int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
 	var y := int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
 	var z := int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))
@@ -354,7 +372,7 @@ func draw_surface(plan: Plan):
 				var h: float = (v.y-game.elevation(v,game.original))/plan.size.y
 				var tint := Color("084e5ea0").lerp(Color("48e5e5c8"),clampf(h,0,1))
 				if plan.kind==Plan.HOLE: tint = Color("64d9dbc8").lerp(Color("0d344dc0"),clampf(-h,0,1))
-				ghost.surface_set_color(tint if plan.valid else Color("dc5941a0"))
+				ghost.surface_set_color(tint if plan.valid and not game.blocked and not plan.touches_wood else Color("dc5941a0"))
 				ghost.surface_add_vertex(v)
 		last = strip
 	ghost.surface_end()

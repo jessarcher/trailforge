@@ -20,6 +20,8 @@ var turn := 0.0
 var bend_radius := 0.0
 var scale_factor: float
 var grade_height: float
+var grade: float
+var touches_wood := false
 const PASSES = 8
 var kind: int
 var center: Vector3
@@ -50,6 +52,7 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 		turn = -1.0 if kind==3 else 1.0
 		bend_radius = size.z/(PI/2)
 	center = Vector3(point.x,0,point.z)
+	grade = world.grade
 	grade_height = world.elevation(center,world.original)
 	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
 	side = forward.cross(Vector3.UP)
@@ -76,6 +79,7 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			# Keep compacted trail under the new feature. Loose starting
 			# scoops still count as fill, never as a permanent bump.
 			if world.packed[i]!=0:
+				if world.packed[i]==2: touches_wood = true
 				overlaps = true
 				h = joined_height(h,foundation(world,i),world.original[i])
 			target.append(h)
@@ -109,7 +113,7 @@ func surface(base: float, d: Vector3) -> float:
 	var u := absf(uv.x)
 	var t := clampf(uv.y,0,1)
 	var blend := shoulder(u)*smoothstep(0.0,0.25,minf(t,1-t))
-	return lerpf(base,grade_height+d.z*0.072,blend)+profile(uv.x,t)
+	return lerpf(base,grade_height+d.z*grade,blend)+profile(uv.x,t)
 
 # Bend only the uphill face, keeping the lip location and height fixed.
 func face(fraction: float) -> float:
@@ -253,3 +257,6 @@ func draw(world, mesh: ImmediateMesh, minimal := false):
 		mesh.surface_add_vertex(wire_point(world,0,0.62))
 		mesh.surface_add_vertex(wire_point(world,sign_x*0.28,0.51))
 	mesh.surface_end()
+
+func log_cost() -> int:
+	return maxi(3,ceili(size.x*size.z*(0.55+0.15*size.y)))

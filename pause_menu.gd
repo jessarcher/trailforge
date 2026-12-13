@@ -3,6 +3,21 @@ extends CanvasLayer
 signal ride_requested(index: int, colours: Array)
 signal dismount_requested
 signal reset_requested
+signal map_requested(index: int)
+const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run"]
+const DESCRIPTIONS := ["A gentle grade and open room to shape your own lines.",
+	"Sunlit Aussie bush, pale gums and dry, rolling hills.",
+	"A steep forest descent. Dodge the trunks or clear a line."]
+const RESOLUTIONS := [Vector2i.ZERO,Vector2i(1024,768),Vector2i(1280,720),Vector2i(1280,960),
+	Vector2i(1440,900),Vector2i(1440,1080),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
+var resolution := HSlider.new()
+var resolution_text := Label.new()
+var hud_mode := OptionButton.new()
+var maps := VBoxContainer.new()
+var bag := VBoxContainer.new()
+var contents := Label.new()
+var current_map := 0
+var map_buttons: Array[Button] = []
 
 const PROMPTS = [
 	"Reset the whole map? All your trails will be lost.",
@@ -95,11 +110,13 @@ func setup(eye: Camera3D, shovel: Node3D):
 	resume_button = button(main,"Resume",resume)
 	settings_button = button(main,"Settings",open_settings)
 	button(main,"Bike garage",open_garage)
+	button(main,"Choose map",open_maps)
+	setup_maps(panel)
 	button(main,"Reset map",open_reset)
 	button(main,"Quit game",func(): get_tree().quit())
 	setup_puzzle(panel)
 	setup_trail_menu(panel)
-	settings.add_theme_constant_override("separation",12)
+	settings.add_theme_constant_override("separation",7)
 	var row := HBoxContainer.new()
 	settings.add_child(row)
 	var label := Label.new()
@@ -145,13 +162,97 @@ func setup(eye: Camera3D, shovel: Node3D):
 	settings.add_child(show_fps)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
+	settings.add_child(resolution_text)
+	resolution.max_value = RESOLUTIONS.size()-1
+	resolution.step = 1
+	resolution.tick_count = RESOLUTIONS.size()
+	resolution.custom_minimum_size.y = 28
+	resolution.value = config.get_value("display","resolution",0)
+	settings.add_child(resolution)
+	for item in ["HUD    /    Full","HUD    /    Speed only","HUD    /    Hidden"]:
+		hud_mode.add_item(item)
+	hud_mode.select(clampi(config.get_value("view","hud_mode",0),0,2))
+	hud_mode.custom_minimum_size.y = 38
+	settings.add_child(hud_mode)
 	restore_display(config)
+	resolution.value_changed.connect(set_resolution)
+	get_window().size_changed.connect(apply_resolution)
+	set_resolution(resolution.value,false)
 	window_mode.item_selected.connect(change_window_mode)
 	controls.hide()
 	button(settings,"Controls",open_controls)
 	button(settings,"Back",back)
 	settings.hide()
 	hide()
+
+func set_resolution(value: float, resize := true):
+	var size: Vector2i = RESOLUTIONS[int(value)]
+	resolution_text.text = "3D resolution     Native" if size==Vector2i.ZERO else "3D resolution     %d × %d" % [size.x,size.y]
+	if resize and size!=Vector2i.ZERO and window_mode.get_selected_id()==Window.MODE_WINDOWED:
+		windowed_size = size
+		maximized = false
+		if DisplayServer.get_name()!="headless" and not get_window().is_embedded(): restore_window()
+	apply_resolution()
+
+func apply_resolution():
+	var win := get_window()
+	var target: Vector2i = RESOLUTIONS[int(resolution.value)]
+	var native := target==Vector2i.ZERO
+	var ratio := float(win.size.x)/maxi(1,win.size.y) if native else float(target.x)/target.y
+	# Render to the selected aspect ratio, retaining sharp, native text.
+	var logical := Vector2i(maxi(1280,roundi(720*ratio)),maxi(720,roundi(1280/ratio)))
+	if win.content_scale_size!=logical:
+		win.content_scale_size = logical
+	var width := minf(win.size.x,win.size.y*ratio)
+	win.scaling_3d_scale = 1.0 if native else clampf(target.x/maxf(width,1),0.25,2.0)
+
+func setup_maps(panel):
+	for page in [maps,bag]:
+		panel.add_child(page)
+		page.hide()
+		page.add_theme_constant_override("separation",14)
+		page.custom_minimum_size.x = 480
+		var title := Label.new()
+		title.text = "CHOOSE MAP" if page==maps else "INVENTORY"
+		title.modulate = Color("ffd781")
+		title.add_theme_font_size_override("font_size",23)
+		page.add_child(title)
+	for i in MAPS.size():
+		map_buttons.append(button(maps,MAPS[i],visit.bind(i)))
+		var description := Label.new()
+		description.text = DESCRIPTIONS[i]
+		maps.add_child(description)
+	var note := Label.new()
+	note.text = "Trails and logs stay on each map until you quit."
+	note.modulate = Color("a4d9bd")
+	maps.add_child(note)
+	button(maps,"Back",close_trail_menu)
+	contents.add_theme_font_size_override("font_size",19)
+	bag.add_child(contents)
+	button(bag,"Close inventory    [I]",close_inventory)
+
+func open_maps():
+	main.hide()
+	maps.show()
+	for i in MAPS.size(): map_buttons[i].text = MAPS[i]+("    •    Return to start" if i==current_map else "")
+	map_buttons[current_map].grab_focus()
+
+func visit(index: int):
+	current_map = index
+	map_requested.emit(index)
+	close_trail_menu()
+	resume()
+
+func inventory(logs: int, scoops: int):
+	open()
+	main.hide()
+	bag.show()
+	contents.text = "%s\n\nLogs       %d     •     Shovel       %d / 3\n\n1   Shovel         2   Axe\nChop a tree with %s for 4 logs.\nChoose Wood in the drone to spend logs." % [MAPS[current_map],logs,scoops,controls.label("Dig")]
+
+func close_inventory():
+	bag.hide()
+	main.show()
+	resume()
 
 func restore_display(config: ConfigFile):
 	var saved = config.get_value("display","size",windowed_size)
@@ -242,6 +343,8 @@ func save_settings():
 	config.set_value("display","fullscreen",window_mode.get_selected_id()==Window.MODE_FULLSCREEN)
 	config.set_value("display","size",windowed_size)
 	config.set_value("display","maximized",maximized)
+	config.set_value("display","resolution",int(resolution.value))
+	config.set_value("view","hud_mode",hud_mode.selected)
 	config.set_value("view","fov",slider.value)
 	config.set_value("view","bob",bob.value)
 	config.set_value("view","show_fps",show_fps.button_pressed)
@@ -267,13 +370,17 @@ func resume():
 	get_tree().paused = false
 
 func _input(event):
+	if bag.visible and (event.is_action_pressed("ui_cancel") or event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_I):
+		get_viewport().set_input_as_handled()
+		close_inventory()
+		return
 	if controls.listening!="":
 		get_viewport().set_input_as_handled()
 		controls.bind_event(event)
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if garage.visible or confirmation.visible:
+		if garage.visible or confirmation.visible or maps.visible:
 			close_trail_menu()
 		elif puzzle.visible:
 			close_puzzle()
@@ -380,6 +487,7 @@ func open_garage():
 	refresh_bike()
 
 func close_trail_menu():
+	maps.hide()
 	reset_stage = 0
 	confirmation.hide()
 	garage.hide()

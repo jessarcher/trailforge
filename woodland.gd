@@ -5,9 +5,16 @@ var rng := RandomNumberGenerator.new()
 var surface := SurfaceTool.new()
 var material := StandardMaterial3D.new()
 var limit: float
+var bush := false
+var grade := 0.072
+var variants: Array[Mesh] = []
 
 func build(world, sun: DirectionalLight3D):
-	rng.seed = 4367
+	for child in get_children(): child.free()
+	variants.clear()
+	bush = world.map_id==1
+	grade = world.grade
+	rng.seed = 4367+world.map_id
 	limit = world.EXTENT
 	material.vertex_color_use_as_albedo = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -37,9 +44,15 @@ func build(world, sun: DirectionalLight3D):
 	sun.directional_shadow_max_distance = 55
 	sun.shadow_bias = 0.22
 	sun.shadow_normal_bias = 0.72
+	if bush:
+		sky.sky_top_color = Color("3279b3")
+		sky.sky_horizon_color = Color("ffdfa7")
+		env.fog_light_color = Color("e7c493")
+		sun.light_color = Color("ffe2b2")
 	build_hills(world)
 	for variant in 6:
-		var pine := evergreen(variant)
+		var pine := gum(variant) if bush else evergreen(variant)
+		variants.append(pine)
 		for side in 4:
 			var poses: Array[Transform3D] = []
 			for j in 48:
@@ -124,7 +137,7 @@ func evergreen(variant: int) -> ArrayMesh:
 
 func land(x: float,z: float) -> float:
 	var edge := maxf(absf(x),absf(z))-limit
-	var slope := z*0.072
+	var slope := z*grade
 	var hill := (sin(x*0.27)+cos(z*0.32))*0.85+sin((z+x)*0.13)
 	return slope+smoothstep(0,10,edge)*hill+maxf(0,edge)*0.11
 
@@ -142,7 +155,7 @@ func build_hills(world):
 				p.y = world.elevation(p,world.original) if row==0 else land(p.x,p.z)
 				band.append(p)
 				if row>0 and i>0:
-					var green := Color("64773b").darkened(rng.randf_range(0,0.12))
+					var green := Color("a48346" if bush else "64773b").darkened(rng.randf_range(0,0.12))
 					facet(last[i-1],last[i],p,green,Vector3.UP)
 					facet(last[i-1],p,band[i-1],green,Vector3.UP)
 			last = band
@@ -156,12 +169,12 @@ func build_hills(world):
 				var radius := limit*1.43+layer*50+row*7.0
 				var p := radial(a)*radius
 				var peak := 48+layer*22+19*sin(a*7+layer)+12*sin(a*15)+8*cos(a*32)
-				p.y = lerpf(-18,peak,row/8.0)+rng.randf_range(-2.5,2.5)
+				p.y = lerpf(-18,peak*(0.26 if bush else 1.0),row/8.0)+p.z*grade+rng.randf_range(-2.5,2.5)
 				ring.append(p)
 			if row>0:
 				for j in ring.size():
 					var color := Color("486555") if row<5 else Color("757e82")
-					if ring[j].y>44+layer*9: color = Color("a6bac7")
+					if not bush and ring[j].y-ring[j].z*grade>44+layer*9: color = Color("a6bac7")
 					facet(previous[j-1],previous[j],ring[j],color,Vector3.UP)
 					facet(previous[j-1],ring[j],ring[j-1],color,Vector3.UP)
 			previous = ring
@@ -188,3 +201,44 @@ func undergrowth():
 	var thicket := MeshInstance3D.new()
 	thicket.mesh = surface.commit()
 	add_child(thicket)
+
+# Pale, crooked trunks with branching crowns of blue-green foliage.
+func limb(a: Vector3,b: Vector3,base: float,tip: float):
+	var up := (b-a).normalized()
+	var x := up.cross(Vector3.FORWARD).normalized()
+	var y := up.cross(x)
+	for k in 7:
+		var angle := k*TAU/7
+		var left := x*cos(angle)+y*sin(angle)
+		var right := left.rotated(up,TAU/7)
+		var bark := Color("d9c7a5").darkened(rng.randf_range(0,0.24))
+		facet(a+left*base,a+right*base,b+left*tip,bark,left)
+		facet(b+right*tip,b+left*tip,a+right*base,bark,right)
+
+func leaves(p: Vector3, width: float, tint: Color):
+	var ring := PackedVector3Array()
+	for j in 9:
+		ring.append(p+(radial(j*TAU/9)*rng.randf_range(0.72,1.2)+Vector3.UP*rng.randf_range(-0.28,0.17))*width)
+	for j in 9:
+		var shade := tint.darkened(rng.randf_range(0,0.17))
+		facet(ring[j-1],ring[j],p+Vector3.UP*width*0.58,shade,Vector3.UP)
+		facet(ring[j-1],ring[j],p-Vector3.UP*width*0.53,shade.darkened(0.18),Vector3.DOWN)
+
+func gum(variant: int) -> Mesh:
+	begin()
+	var tint: Color = [Color("64774a"),Color("637c60"),Color("54745c")][variant%3]
+	var elbow := Vector3(0.15,2.4,0.06)
+	var fork := elbow+Vector3(rng.randf_range(-0.72,0.42),2.1,0.15)
+	limb(Vector3.DOWN*0.55,elbow,0.32,0.21)
+	limb(elbow,fork,0.21,0.17)
+	for j in 6:
+		var direction := radial(j*2.4)
+		var start := elbow if j==0 else fork
+		var branch := start+direction*rng.randf_range(0.7,1.6)+Vector3.UP*rng.randf_range(0.5,2.9)
+		limb(start,branch,0.135,0.08)
+		for k in 3:
+			var tip := branch+direction.rotated(Vector3.UP,k-1)*1.35+Vector3.UP*rng.randf_range(1.0,2.6)
+			limb(branch,tip,0.073,0.02)
+			leaves(tip,rng.randf_range(1.1,1.85),tint.lightened(rng.randf_range(0,0.18)))
+			leaves(tip+direction*0.84-Vector3.UP*0.73,0.87,tint)
+	return surface.commit()

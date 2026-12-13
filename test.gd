@@ -86,6 +86,11 @@ func run():
 	var movement := check_body(game)
 	print("Release to hop, flat-ground limits, body lean and landing: ",movement)
 	ok = ok and air and handling and movement
+	var physics19 := check_physics19(game)
+	print("Uncapped descent, grip and late rotation: ",physics19)
+	var forestry := check_forestry(game)
+	print("Maps, tools, inventory, deck, HUD and tree impact: ",forestry)
+	ok = ok and physics19 and forestry
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -747,4 +752,122 @@ func check_body(game) -> bool:
 			peak_impact = maxf(peak_impact,bike.landing)
 		if peak_spin>PI or bike.trick!="": return false
 		if trial==1 and (bike.crashed or peak_impact<0.25 or bike.landing>0.04): return false
+	return true
+
+class Descent:
+	const EXTENT := 1000
+	var grade := 0.39
+	var grip := 1.0
+	func elevation(p: Vector3) -> float:
+		return p.z*grade
+	func tyre_surface(_p: Vector3) -> Vector2:
+		return Vector2(grip,0.25)
+
+func check_physics19(game) -> bool:
+	var hill := Descent.new()
+	var bike = game.bike
+	for index in 6:
+		bike.hide()
+		bike.mount(game,index,game.pause_menu.bike_colours())
+		bike.position = Vector3.ZERO
+		bike.yaw = 0
+		bike.reset_motion(hill)
+		bike.advance(hill,7,0,0,false)
+		print("Coasting on 39% grade, bike ",index,"   ",snappedf(3.6*bike.speed,0.1)," km/h")
+		if bike.crashed or bike.speed<=16 or bike.gyro<0.1: return false
+	hill.grade = 0
+	var stopping := 0.0
+	for grip in [0.65,1.14]:
+		hill.grip = grip
+		bike.position = Vector3.ZERO
+		bike.reset_motion(hill)
+		bike.advance(hill,0.4,0,0,false)
+		bike.speed = 11
+		bike.advance(hill,0.42,0,0,true)
+		if bike.grip_remaining>=grip or bike.rider.offset.z>=0: return false
+		if stopping>0 and bike.speed>=stopping-0.4: return false
+		stopping = bike.speed
+	bike.reset_motion(hill)
+	bike.hop()
+	bike.lift = 7.9
+	bike.advance(hill,0.6,0,0,false)
+	bike.advance(hill,0.4,-1,0,false)
+	if absf(bike.spin)>0.45: return false
+	game.stop_ride()
+	return true
+
+func check_forestry(game) -> bool:
+	var menu = game.pause_menu
+	var timber = game.timber
+	game.reset_map()
+	menu.open()
+	menu.open_maps()
+	menu.map_buttons[1].pressed.emit()
+	if paused or game.map_id!=1 or timber.logs!=0 or not game.woodland.bush: return false
+	key(game,KEY_2)
+	if not timber.equipped or game.shovel.visible or not timber.axe.visible: return false
+	var tree = timber.trunks[0]
+	game.eye.look_at(tree.position+Vector3.UP*1.3)
+	if timber.aim()!=0 or not game.tree_contact(tree.position,0.2): return false
+	for n in 3:
+		game.buffered = -1
+		timber.use_axe(0.41)
+	if timber.logs!=4 or game.tree_contact(tree.position,0.2): return false
+	timber.chop(0)
+	key(game,KEY_I)
+	if not menu.bag.visible or not paused or timber.logs!=4: return false
+	menu.close_inventory()
+	key(game,KEY_1)
+	if timber.equipped or not game.shovel.visible: return false
+	var p := Vector3(0,0,3)
+	game.eye.rotation = Vector3(-0.36,0,0)
+	game.begin_design(p)
+	key(game,KEY_2)
+	game.drone.wood.button_pressed = true
+	if game.plan.log_cost()!=4 or game.drone.place.disabled: return false
+	game.size_slider.value = 240
+	key(game,KEY_ENTER)
+	if not game.choosing or timber.logs!=4 or not game.drone.place.disabled: return false
+	game.size_slider.value = 100
+	key(game,KEY_ENTER)
+	if game.choosing or timber.logs!=0 or game.planks.is_empty() or game.tyre_surface(p).y>0.1: return false
+	var deck: float = game.elevation(p)
+	game.start_ride(0,menu.bike_colours())
+	game.bike.speed = 9
+	var air := 0.0
+	for n in 140:
+		game.bike.advance(game,1.0/120,0,0,false)
+		air = maxf(air,game.bike.air_time)
+		if game.bike.crashed: return false
+	if air<0.12 or game.bike.position.z>=p.z: return false
+	menu.hud_mode.select(1)
+	game._process(0.016)
+	if game.hints.visible or not game.hud.text.ends_with("km/h") or not game.hud.visible: return false
+	menu.hud_mode.select(2)
+	game._process(0.016)
+	if game.hud.visible or game.hints.visible or game.fps.visible: return false
+	menu.hud_mode.select(0)
+	game.stop_ride()
+	var neighbour: Vector3 = timber.trunks[100].position
+	game.switch_map(2)
+	if timber.logs or not game.planks.is_empty() or game.eye.position.z<80 or game.grade<0.33: return false
+	var trunk: Vector3 = timber.trunks[0].position
+	game.begin_design(trunk)
+	if not game.blocked or not game.drone.place.disabled: return false
+	game.clear_design()
+	game.start_ride(1,menu.bike_colours())
+	var bike = game.bike
+	bike.position = trunk+Vector3.BACK*1.8
+	bike.yaw = 0
+	bike.reset_motion(game)
+	bike.speed = 10
+	bike.advance(game,0.18,0,0,false)
+	if not bike.crashed or bike.reason!="Tree strike": return false
+	game.switch_map(1)
+	if not timber.trunks[100].position.is_equal_approx(neighbour): return false
+	if game.elevation(p)!=deck or timber.trunks[0].visible or not game.planks.size(): return false
+	key(game,KEY_Z)
+	if timber.logs!=4 or not game.planks.is_empty() or game.elevation(p)>=deck: return false
+	game.reset_map()
+	if timber.logs or not timber.trunks[0].visible: return false
 	return true

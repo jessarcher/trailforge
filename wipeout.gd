@@ -40,7 +40,7 @@ func _init(bike, cause: String):
 			frame_v += forward*2.7
 			tumble = 2.0
 			bike_spin = -3.0
-		"Over the bars","Nose first","Hit a wall","Trail boundary":
+		"Over the bars","Nose first","Hit a wall","Trail boundary","Tree strike":
 			rider_v += forward*1.9+Vector3.UP*1.7
 			frame_v = -forward*0.8+across*1.5+Vector3.UP*1.5
 			tumble = -7.3

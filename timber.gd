@@ -1,0 +1,187 @@
+extends Node3D
+
+const YIELD_LOGS := 4
+var trunks: Array[MeshInstance3D] = []
+var hits := {}
+var felled := {}
+var bins := {}
+var game
+var logs := 0
+var target := -1
+var axe := Node3D.new()
+var bar := HBoxContainer.new()
+var slots: Array[Label] = []
+var reticle := Label.new()
+var equipped := false
+var swing := 0.0
+
+func setup(world):
+	game = world
+	game.eye.add_child(axe)
+	axe.position = Vector3(0.39,-0.34,-0.65)
+	axe.rotation = Vector3(-0.66,0.25,-0.34)
+	game.cylinder(axe,Vector3(0,-0.05,0),0.024,0.021,0.78,"975938")
+	game.cylinder(axe,Vector3(0,-0.32,0),0.029,0.027,0.21,"263738")
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("637578")
+	steel.metallic = 0.48
+	steel.roughness = 0.31
+	game.cylinder(axe,Vector3(0,0.263,0),0.046,0.046,0.108,"37434a")
+	game.cylinder(axe,Vector3(0,0.184,0),0.026,0.029,0.045,"d78736")
+	var head := MeshInstance3D.new()
+	var mesh := PrismMesh.new()
+	mesh.size = Vector3(0.084,0.22,0.148)
+	head.mesh = mesh
+	head.rotation.z = -PI/2
+	head.rotation.y = -0.57
+	head.position = Vector3(-0.047,0.264,0)
+	head.material_override = steel
+	axe.add_child(head)
+	axe.hide()
+	game.add_child(bar)
+	bar.add_theme_constant_override("separation",5)
+	for text in ["1   Shovel","2   Axe","I   Logs"]:
+		var slot := Label.new()
+		var bg := StyleBoxFlat.new()
+		bg.set_corner_radius_all(7)
+		bg.set_content_margin_all(9)
+		bg.bg_color = Color("142b26ec")
+		slot.add_theme_stylebox_override("normal",bg)
+		slot.text = text
+		slot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot.custom_minimum_size.x = 104
+		slots.append(slot)
+		bar.add_child(slot)
+	game.add_child(reticle)
+	reticle.add_theme_font_size_override("font_size",24)
+	reticle.add_theme_constant_override("outline_size",5)
+	reticle.text = "+"
+	reticle.hide()
+	plant({})
+
+func plant(removed: Dictionary):
+	for tree in trunks: tree.free()
+	trunks.clear()
+	hits.clear()
+	bins.clear()
+	# Generate the same spacing even if trees have already been cut.
+	felled = {}
+	swing = 0
+	target = -1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7221+game.map_id
+	var spawn: Vector3 = game.spawn_point()
+	var count: int = [72,215,325][game.map_id]
+	for i in count:
+		var pos := Vector3.ZERO
+		for attempt in 50:
+			pos = Vector3(rng.randf_range(-92,92),0,rng.randf_range(-92,92))
+			if game.map_id==0 and maxf(absf(pos.x),absf(pos.z))<50: continue
+			if pos.distance_to(spawn)<8 or nearby(pos,3.8,true)>=0: continue
+			break
+		# A reachable first tree beside the trailhead on every map.
+		if i==0: pos = spawn+Vector3(21 if game.map_id==0 else 2.2,0,-2.0)
+		if i==1: pos = spawn+Vector3(-21 if game.map_id==0 else -4,0,-3)
+		var tree := MeshInstance3D.new()
+		tree.mesh = game.woodland.variants[i%6]
+		tree.rotation.y = rng.randf_range(0,TAU)
+		tree.scale = Vector3.ONE*rng.randf_range(0.78,1.25)
+		pos.y = game.elevation(pos)-0.12
+		tree.position = pos
+		add_child(tree)
+		trunks.append(tree)
+		var cell := bin_at(pos)
+		if not bins.has(cell): bins[cell] = []
+		bins[cell].append(i)
+	felled = removed
+	for i in felled: trunks[i].hide()
+
+func bin_at(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/6),floori(p.z/6))
+
+func nearby(p: Vector3, radius: float, planting := false) -> int:
+	var cell := bin_at(p)
+	for z in range(cell.y-1,cell.y+2):
+		for x in range(cell.x-1,cell.x+2):
+			var key := Vector2i(x,z)
+			if not bins.has(key): continue
+			for i in bins[key]:
+				if felled.has(i): continue
+				var d: Vector3 = p-trunks[i].position
+				if (planting or d.y<6) and d.x*d.x+d.z*d.z<radius*radius: return i
+	return -1
+
+func obstructs(plan) -> bool:
+	for i in trunks.size():
+		if not felled.has(i) and plan.contains(trunks[i].position): return true
+	return false
+
+func equip(use_axe: bool):
+	equipped = use_axe
+	game.shovel.visible = not equipped and not game.bike.visible and not game.choosing
+	axe.visible = equipped and not game.bike.visible and not game.choosing
+	game.buffered = 0
+	game.hold = 0
+	reticle.visible = axe.visible
+
+func update_bar(visible_hud: bool, size: Vector2):
+	bar.visible = visible_hud and not game.bike.visible and not game.choosing
+	bar.position = Vector2((size.x-bar.size.x)/2,size.y-113)
+	slots[2].text = "I   Logs   %d" % logs
+	for i in 2:
+		var active := i==int(equipped)
+		slots[i].get_theme_stylebox("normal").bg_color = Color("ffcd7f") if active else Color("142b26ec")
+		slots[i].add_theme_color_override("font_color",Color("142b26") if active else Color.WHITE)
+	reticle.position = (size-reticle.size)/2
+
+func aim() -> int:
+	var eye: Camera3D = game.eye
+	for step in range(1,34):
+		var p := eye.position-eye.basis.z*step*0.1
+		if p.y<game.elevation(p)-0.05: break
+		var tree := nearby(p,0.4)
+		if tree>=0: return tree
+	return -1
+
+func use_axe(dt: float):
+	target = aim()
+	swing = maxf(0,swing-dt)
+	var arc := sin(PI*swing/0.39)
+	axe.rotation.x = -0.66-arc
+	axe.rotation.z = -0.34+arc*0.73
+	reticle.modulate = Color("ffc361") if target>=0 else Color.WHITE
+	game.hud.text = "AXE    /    %d logs" % logs
+	game.hints.text = "Aim at a trunk    •    Hold %s to chop    •    1   Shovel    •    I   Inventory" % game.controls.label("Dig")
+	game.alerts.visible = game.notice_time>0 or target>=0
+	game.alerts.text = game.notice if game.notice_time>0 else "Chop    %d / 3" % hits.get(target,0)
+	if swing>0 or not (game.buffered==-1 or game.controls.held("Dig")): return
+	game.buffered = 0
+	swing = 0.39
+	if target>=0: chop(target)
+
+func chop(i: int):
+	if i<0 or felled.has(i): return
+	hits[i] = hits.get(i,0)+1
+	var tree := trunks[i]
+	var away: Vector3 = tree.position-game.eye.position
+	away.y = 0
+	away = away.normalized()
+	game.sound.play_stroke(-1)
+	game.tools.scatter(tree.position+Vector3.UP-away*0.24,-1)
+	if hits[i]<3: return
+	felled[i] = true
+	logs += YIELD_LOGS
+	game.notice = "+%d logs    •    %d in inventory" % [YIELD_LOGS,logs]
+	game.notice_time = 2.3
+	var rest := tree.basis
+	var axis := Vector3.UP.cross(away).normalized()
+	var tip := tree.position+away*8
+	var angle := PI/2-atan2(game.elevation(tip)-tree.position.y,8)
+	var fall := tree.create_tween()
+	var tilt := func(a): tree.basis = Basis(axis,a)*rest
+	fall.tween_method(tilt,0.0,angle,1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_method(tilt,angle,angle-0.075,0.12)
+	fall.tween_method(tilt,angle-0.075,angle,0.15)
+	fall.tween_interval(0.55)
+	fall.tween_property(tree,"scale",Vector3.ONE*0.01,0.32)
+	fall.tween_callback(tree.hide)

@@ -6,6 +6,13 @@ const STEP = 0.125
 const EXTENT = HALF*STEP
 var bike := preload("res://ride.gd").new()
 var worker := preload("res://trail_worker.gd").new()
+var map_id := 0
+var grade := 0.072
+var sun := DirectionalLight3D.new()
+var timber := preload("res://timber.gd").new()
+var parked := {}
+var planks := {}
+var blocked := false
 var woodland := preload("res://woodland.gd").new()
 var lawn := FastNoiseLite.new()
 var heights := PackedFloat32Array()
@@ -66,15 +73,7 @@ var notice_time := 0.0
 func _ready():
 	seed(91)
 	lawn.frequency = 0.23
-	# Keep the original central clearing and extend its slope in all directions.
-	var ripple := PackedFloat32Array()
-	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
-	heights.resize(N*N)
-	for z in N:
-		var crossfall := cos((z-HALF+256)*0.045)
-		var grade := (z-HALF)*STEP*0.072
-		for x in N:
-			heights[z*N+x] = grade+ripple[x]*crossfall
+	make_terrain()
 	build_meadow_indices()
 	for z in TILE:
 		for x in TILE:
@@ -101,7 +100,6 @@ func _ready():
 	add_child(eye)
 	eye.position = Vector3(0,2,9)
 	eye.rotation.x = -0.36
-	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	add_child(woodland)
 	woodland.build(self,sun)
@@ -153,11 +151,14 @@ func _ready():
 	setup_guide()
 	add_child(pause_menu)
 	add_child(bike)
+	add_child(timber)
+	timber.setup(self)
 	eye.make_current()
 	pause_menu.setup(eye,shovel)
 	pause_menu.ride_requested.connect(start_ride)
 	pause_menu.dismount_requested.connect(stop_ride)
 	pause_menu.reset_requested.connect(reset_map)
+	pause_menu.map_requested.connect(switch_map)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.offset_left = -140
 	fps.offset_right = -20
@@ -239,11 +240,19 @@ func rebuild(changes = null):
 	for id in dirty:
 		detailed[id] = true
 		chunks[id].mesh = tile_mesh(id,true)
+	for i in timber.trunks.size():
+		if timber.felled.has(i): continue
+		var tree := timber.trunks[i]
+		var col := floori((tree.position.x+EXTENT)/(TILE*STEP))
+		var row := floori((tree.position.z+EXTENT)/(TILE*STEP))
+		if dirty.has(row*TILES+col): tree.position.y = elevation(tree.position)-0.12
 
 func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 	var positions := PackedVector3Array()
 	var lighting := PackedVector3Array()
 	var paint := PackedColorArray()
+	var board_coords := PackedVector2Array()
+	var board_mask := PackedVector2Array()
 	var start := (id%TILES)*TILE+floori(float(id)/TILES)*TILE*N
 	var samples := dense_samples if fine else meadow_samples
 	for offset in samples:
@@ -257,8 +266,13 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 		var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
 		lighting.append(Vector3(dx,2*STEP,dz).normalized())
 		var field := lawn.get_noise_2d(v.x,v.z)*0.58+0.5
+		if fine:
+			board_coords.append(planks.get(i,Vector2.ZERO))
+			board_mask.append(Vector2(1 if packed[i]==2 else 0,0))
 		if packed[i]!=0 or absf(heights[i]-original[i])>0.005:
 			paint.append(Color("89563e").lerp(Color("c78a60"),field))
+		elif map_id==1:
+			paint.append(Color("91733900").lerp(Color("d8b96b00"),field))
 		else:
 			paint.append(Color("536f3700").lerp(Color("b6b65400"),field))
 	var arrays := []
@@ -266,6 +280,9 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = positions
 	arrays[Mesh.ARRAY_NORMAL] = lighting
 	arrays[Mesh.ARRAY_COLOR] = paint
+	if fine:
+		arrays[Mesh.ARRAY_TEX_UV] = board_coords
+		arrays[Mesh.ARRAY_TEX_UV2] = board_mask
 	arrays[Mesh.ARRAY_INDEX] = faces if fine else meadow_faces
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -302,7 +319,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 	for z in range(maxi(1,HALF+floori((p.z-brush)/STEP)),mini(N-1,HALF+ceili((p.z+brush)/STEP)+1)):
 		for x in range(maxi(1,HALF+floori((p.x-brush)/STEP)),mini(N-1,HALF+ceili((p.x+brush)/STEP)+1)):
 			var d := Vector2((x-HALF)*STEP-p.x,(z-HALF)*STEP-p.z).length()/brush
-			if d<1:
+			if d<1 and packed[z*N+x]!=2:
 				var weight := (1-d*d)**2
 				points[z*N+x] = weight
 				total += weight
@@ -369,6 +386,14 @@ func _input(event):
 		else:
 			drone.pointer(event)
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_I:
+			bike.cancel_hop()
+			pause_menu.inventory(timber.logs,scoops.size())
+			return
+		if not bike.visible and event.keycode in [KEY_1,KEY_2]:
+			timber.equip(event.keycode==KEY_2)
+			return
 	if not bike.visible and controls.pressed(event,"Cancel plan") and plan:
 		clear_design()
 		wait_release = true
@@ -424,6 +449,9 @@ func _input(event):
 			var i: int = last.cells[j]
 			heights[i] = last.y[j]
 			packed[i] = last.mask[j]
+		if last.has("cost"):
+			timber.logs += last.cost
+			for cell in last.cells: planks.erase(cell)
 		scoops = last.scoops
 		clear_design()
 		plan = last.plan
@@ -442,6 +470,20 @@ func show_frame_rate(enabled: bool):
 		fps.text = "%d FPS" % Engine.get_frames_per_second()
 
 func _process(dt):
+	tick(dt)
+	var size := get_viewport().get_visible_rect().size
+	var full := pause_menu.hud_mode.selected==0
+	hud.visible = not choosing and (full or (bike.visible and pause_menu.hud_mode.selected==1))
+	if bike.visible and not full: hud.text = "%d km/h" % roundi(Vector2(bike.speed,bike.slip).length()*3.6)
+	hints.visible = full and not choosing and (bike.visible or timber.equipped or not guide.visible)
+	hints.position.y = size.y-(92 if bike.visible else 70)
+	guide.position = Vector2((size.x-guide.size.x)/2,size.y-180)
+	guide.visible = guide.visible and full and not timber.equipped
+	alerts.visible = alerts.visible and full and not choosing and not bike.visible
+	fps.visible = full and pause_menu.show_fps.button_pressed
+	timber.update_bar(full and not guide.visible,size)
+
+func tick(dt):
 	if fps.visible:
 		fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if bike.visible:
@@ -455,7 +497,7 @@ func _process(dt):
 		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
 		elif bike.skid>0.55: state = "DRIFT" if absf(bike.slip)>0.4 else "SKID"
 		elif bike.crouch>0.5: state = "PUMP"
-		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(absf(bike.speed)*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
+		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(Vector2(bike.speed,bike.slip).length()*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
 		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hold / release hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if not bike.on_ground:
@@ -495,6 +537,9 @@ func _process(dt):
 	shovel.rotation.x = 1.68-swing*(0.5 if swing_mode<0 else 0.32)
 	shovel.rotation.z = 0.32+swing*(0.95 if swing_mode>0 else -0.13)
 	marker.clear_surfaces()
+	if timber.equipped:
+		timber.use_axe(dt)
+		return
 	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
 	var load_text := "%d/%d scoops" % [scoops.size(),SCOOP_LIMIT]
 	if pause_menu.god_mode:
@@ -562,9 +607,10 @@ func preview(choice: int, angle: float):
 	heading = angle
 	drone.snap_anchor()
 	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0)
+	blocked = timber.obstructs(plan)
 	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire,true)
-	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
+	ink_guide.albedo_color = Color("72edff" if plan.valid and not blocked else "ff745e")
 	show_guide()
 
 func show_guide():
@@ -608,7 +654,10 @@ func clear_design():
 	guide.hide()
 
 func place_design():
-	if not choosing or not plan.valid: return
+	if not choosing or not plan.valid or blocked or plan.touches_wood: return
+	if drone.wood.button_pressed and plan.kind!=JumpPlan.HOLE:
+		build_timber()
+		return
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	drone.close()
 	merge_button.hide()
@@ -740,6 +789,7 @@ func design_action(p: Vector3, dt: float):
 		begin_design(p)
 
 func begin_design(p: Vector3):
+	timber.equip(false)
 	anchor = Vector3(p.x,0,p.z)
 	heading = eye.rotation.y
 	hints.hide()
@@ -758,6 +808,7 @@ func move_player(dt: float, crouch: bool):
 	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
 	eye.position.x = clampf(eye.position.x,1-EXTENT,EXTENT-1)
 	eye.position.z = clampf(eye.position.z,1-EXTENT,EXTENT-1)
+	if tree_contact(eye.position,0.25): eye.position = previous
 	var floor_y := elevation(eye.position)
 	if grounded and feet-floor_y<0.16:
 		feet = floor_y
@@ -785,6 +836,7 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
 func start_ride(index: int, colours: Array):
+	timber.equip(false)
 	controls.clear_latches()
 	bike.mount(self,index,colours)
 	shovel.hide()
@@ -818,8 +870,13 @@ func stop_ride():
 
 func reset_map():
 	stop_ride()
+	timber.equip(false)
+	timber.logs = 0
+	planks.clear()
+	drone.wood.set_pressed_no_signal(false)
 	clear_design()
 	heights = original.duplicate()
+	timber.plant({})
 	packed.fill(0)
 	history.clear()
 	loose.clear()
@@ -835,7 +892,7 @@ func reset_map():
 	tools.debris.emitting = false
 	radius = 1
 	for i in drone.knobs.size(): drone.knobs[i].set_value_no_signal(0 if i==4 else 100)
-	eye.position = Vector3(0,0,9)
+	eye.position = spawn_point()
 	feet = elevation(eye.position)
 	view_height = 1.65
 	eye.position.y = feet+view_height
@@ -846,4 +903,117 @@ func reset_map():
 	update_pile()
 	rebuild()
 	notice = "Fresh dirt. The shovel forgives you."
+	notice_time = 3
+
+func spawn_point() -> Vector3:
+	return Vector3(0,0,86 if map_id==2 else 9)
+
+func make_terrain():
+	grade = [0.072,0.106,0.39][map_id]
+	var ripple := PackedFloat32Array()
+	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
+	heights.resize(N*N)
+	var ridges := PackedFloat32Array()
+	for x in N: ridges.append(sin((x-HALF)*STEP*0.14))
+	for z in N:
+		var across := cos((z-HALF+256)*0.045)
+		var run := (z-HALF)*STEP
+		var hillside := run*grade
+		var ridge := 0.0
+		if map_id==1:
+			hillside += sin(run*0.135)*0.89
+			ridge = 1.31*cos(run*0.11)
+		if map_id==2:
+			hillside += 1.4*sin(run*0.096)
+			ridge = 0.58*sin(run*0.17)
+		for x in N:
+			heights[z*N+x] = hillside+ripple[x]*across+ridges[x]*ridge
+
+func switch_map(index: int):
+	if index==map_id:
+		if bike.visible:
+			bike.yaw = 0
+			bike.position = spawn_point()
+			bike.reset_motion(self)
+		else:
+			eye.position = spawn_point()
+			feet = elevation(eye.position)
+			eye.position.y = feet+view_height
+			eye.rotation = Vector3(-0.36,0,0)
+			vertical_speed = 0
+			grounded = true
+		return
+	stop_ride()
+	clear_design()
+	parked[map_id] = {"heights":heights,"packed":packed,"logs":timber.logs,"felled":timber.felled,
+		"boards":planks,"loose":loose,"scoops":scoops,"spare":spare_soil,"tiles":detailed.keys(),"history":history}
+	map_id = index
+	pause_menu.current_map = index
+	var saved: Dictionary = parked.get(index,{})
+	parked.erase(index)
+	heights = PackedFloat32Array()
+	make_terrain()
+	original = heights.duplicate()
+	packed = PackedByteArray()
+	packed.resize(N*N)
+	planks = {}
+	history = []
+	loose = {}
+	scoops = []
+	woodland.build(self,sun)
+	meadows.clear()
+	detailed.clear()
+	reset_map()
+	notice = "Welcome to "+pause_menu.MAPS[index]
+	if saved.is_empty(): return
+	heights = saved.heights
+	packed = saved.packed
+	timber.logs = saved.logs
+	timber.plant(saved.felled)
+	planks = saved.boards
+	loose = saved.loose
+	history = saved.history
+	scoops = saved.scoops
+	spare_soil = saved.spare
+	for id in saved.tiles:
+		detailed[id] = true
+		chunks[id].mesh = tile_mesh(id,true)
+	feet = elevation(eye.position)
+	eye.position.y = feet+view_height
+	update_pile()
+	notice = "Welcome back to "+pause_menu.MAPS[index]
+
+func tree_contact(p: Vector3, body_radius: float) -> bool:
+	return timber.nearby(p,body_radius+0.25)>=0
+
+# Longitudinal / lateral friction multiplier and rolling drag in m/s².
+func tyre_surface(p: Vector3) -> Vector2:
+	var x := clampi(roundi(p.x/STEP)+HALF,0,N-1)
+	var z := clampi(roundi(p.z/STEP)+HALF,0,N-1)
+	var i := z*N+x
+	if packed[i]==2: return Vector2(0.96,0.095)
+	if loose.has(i): return Vector2(0.63,0.58)
+	if packed[i]==1: return Vector2(1.14,0.13)
+	if absf(heights[i]-original[i])>0.005: return Vector2(0.81,0.38)
+	return Vector2(0.88,0.32)
+
+func build_timber():
+	var cost := plan.log_cost()
+	if timber.logs<cost: return
+	remember(plan.cells.duplicate())
+	history.back().cost = cost
+	history.back().plan = null
+	timber.logs -= cost
+	for j in plan.cells.size():
+		var i := plan.cells[j]
+		heights[i] = maxf(heights[i],plan.target[j])
+		packed[i] = 2
+		loose.erase(i)
+		var p := Vector3((i%N-HALF)*STEP,0,(floori(float(i)/N)-HALF)*STEP)
+		var uv := plan.trail_coords(p-plan.center)
+		planks[i] = Vector2(uv.x*plan.size.x*0.5,uv.y*plan.size.z)
+	rebuild(plan.cells)
+	clear_design()
+	wait_release = true
+	notice = "Timber build complete    •    %d logs left" % timber.logs
 	notice_time = 3

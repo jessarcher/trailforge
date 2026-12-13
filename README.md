@@ -1,6 +1,6 @@
 # ![TrailForge](branding/logo.png)
 
-A first-person mountain bike trail sculpting sandbox in a 192 × 192 metre alpine clearing. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
+Build and ride your own mountain bike trails on three 192 × 192 metre maps. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
 
 ![The alpine clearing and trail builder shadow in TrailForge](docs/clearing.png)
 
@@ -13,7 +13,30 @@ A first-person mountain bike trail sculpting sandbox in a 192 × 192 metre alpin
 
 The game starts in fullscreen by default. Use **Esc → Settings → Window mode** to switch between Fullscreen and Windowed. The game remembers your choice, window size and maximised state.
 
-Terrain resets on exit. **Esc → Reset map** restores the clearing without leaving the game. You can cancel at any of the five prompts. The final reset clears undo history and keeps your settings.
+The **3D resolution** slider offers Native and nine presets including **1440 × 1080**. The game preserves the selected aspect ratio, so some displays will show black bars. The 3D render scale ranges from 25% to 200% of the available viewport. Use **HUD → Full, Speed only or Hidden** to choose how much you see. Speed only shows km/h while riding and hides the building HUD. Menus and tool aiming stay available.
+
+## Choose a map
+
+Open **Esc → Choose map**. Select your current map to return to the start without losing any work.
+
+| Map | Terrain |
+| --- | --- |
+| Alpine Clearing | Open building area, with harvestable pines near the sides |
+| Gumtree Ridge | Rolling Australian bush, pale gums and dry grass |
+| Gravity Run | A steep descent through pines with an average grade of 39% |
+
+![Gravity Run with the speed-only HUD](docs/gravity.png)
+
+The game keeps trails, harvested trees, logs and undo history separately for each map until you exit. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. The final reset clears undo history and keeps your settings.
+
+## Timber and tools
+
+1. On foot, press **2** for the axe. Aim at a trunk and hold **left mouse** for three chops. The tree falls away from you and adds four logs to your inventory. The distant trees beyond the boundary are scenery.
+2. Press **I** to check your logs and shovel load. Press **I** or **Esc** to close.
+3. Press **1** for the shovel and **B** for the drone. Pick a design and toggle **Wood**. The panel shows how many logs you have and how many the design needs. At standard size, a kicker costs four logs and a tabletop costs six. Bomb holes require digging.
+4. Press **Enter** to build the rideable timber surface immediately. **Z** undoes the build and refunds the logs. Keep other outlines clear of timber and standing trunks.
+
+![Timber kicker built on Gumtree Ridge](docs/timber.png)
 
 ## Test ride
 
@@ -30,7 +53,9 @@ Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and til
 | Tiny Baby Bike | 12″ | Rigid |
 | CUBE Stereo Hybrid ONE44 | 29″ | Full, pedal assist up to 25 km/h |
 
-These are stylised interpretations. The game simulates tyre contact and suspension at 240 steps per second. Wheelbase affects turn radius, weight transfer changes brake traction and pedalling gives less acceleration at high speed. Each wheel spins independently when the bike is airborne or skidding.
+These are stylised interpretations. The game simulates tyre contact and suspension at 240 steps per second. Wheelbase affects turn radius, weight transfer changes brake traction and pedalling gives less acceleration at high speed. Each wheel spins independently when the bike is airborne or skidding. Bikes have no fixed top speed. Pedalling power tapers with speed, and drag increases. The CUBE motor's assist cutoff only affects the extra motor power.
+
+Grass, loose soil, dug ground, compacted dirt and timber have different traction and rolling resistance. Braking and cornering share each tyre's grip. The rider's sprung mass loads the bars and pedals, and wheel spin resists sudden changes of lean. The steering model briefly counter-steers into fast turns. Tyre width, bank angle, compression and rebound affect contact with the trail.
 
 ![Counter-lean and outside pedal position during a turn](docs/cornering.png)
 
@@ -42,8 +67,8 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 - Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Balance with small forward and backward mouse movements. Cadence, slope and the bike’s wheelbase influence the lift. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
 - Hold **Ctrl** as you enter a roller, then release on the downslope to pump.
 - **Hold Space** to compress on the bike. **Release** just before leaving the lip to hop. The load meter fills in about 0.36 seconds and stays full while held on the ground. A quick tap gives a smaller hop. Wheel bindings always give the small hop.
-- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Hold **W** for a front flip or **S** for a backflip. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Aim for about 1.5 seconds of airtime. Start letting go around 320° so the remaining momentum carries you into the landing. Flat-ground hops only give enough time for small tweaks.
-- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Landing a little sideways costs speed. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
+- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Start a flip in the first third of a second after takeoff with **W** for a front flip or **S** for a backflip. Late inputs only trim your pitch. Braking a spinning wheel in the air nudges the nose down. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Aim for about 1.5 seconds of airtime. Start letting go around 320° so the remaining momentum carries you into the landing. Flat-ground hops only give enough time for small tweaks.
+- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls, tree strikes and hitting the map edge at speed can throw you off. Landing a little sideways costs speed. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
 ## Build trails with the free camera
