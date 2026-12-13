@@ -9,13 +9,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: bash setup.sh --windows
       - run: "$HOME/.local/bin/godot --headless -s test.gd"
       - run: |
           mkdir -p build
           "$HOME/.local/bin/godot" --headless --export-release Windows build/Trailforge.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Trailforge-Windows
           path: build/Trailforge.exe
