@@ -1,8 +1,11 @@
 extends RefCounted
 
 # Width, length and height in metres. Positive local Z is the ride direction.
-const NAMES = ["Roller", "Kicker", "Tabletop"]
-const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5)]
+const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm"]
+const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5),
+	Vector3(2.8,1.1,PI*1.6),Vector3(2.8,1.1,PI*1.6)]
+var turn := 0.0
+var bend_radius := 0.0
 var scale_factor: float
 var grade_height: float
 const PASSES = 8
@@ -22,6 +25,9 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	kind = choice
 	scale_factor = factor
 	size = SIZES[kind]*factor
+	if kind>=3:
+		turn = -1.0 if kind==3 else 1.0
+		bend_radius = size.z/(PI/2)
 	center = Vector3(point.x,0,point.z)
 	grade_height = world.elevation(center,world.original)
 	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
@@ -34,9 +40,7 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	for z in range(cz-extent,cz+extent+1):
 		for x in range(cx-extent,cx+extent+1):
 			var d := Vector3((x-world.HALF)*world.STEP,0,(z-world.HALF)*world.STEP)-center
-			var across := absf(d.dot(side))
-			var along := d.dot(forward)
-			if absf(along)>size.z*0.5 or across>size.x*0.5:
+			if not contains(center+d):
 				continue
 			if x<=0 or z<=0 or x>=world.N-1 or z>=world.N-1:
 				valid = false
@@ -48,15 +52,39 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			target.append(h)
 			required += (h-world.original[i])*area
 
+# Both directions use the same quarter-circle parameterisation. For berms
+# u goes from the inside edge (-1) to the outside bank (+1), t follows the arc.
+func trail_coords(d: Vector3) -> Vector2:
+	var x := d.dot(side)
+	var z := d.dot(forward)
+	if turn==0:
+		return Vector2(x*2/size.x,z/size.z+0.5)
+	var radial := bend_radius-turn*x
+	var u := (Vector2(radial,z).length()-bend_radius)*2/size.x
+	return Vector2(u,atan2(z,radial)/(PI/2)+0.5)
+
+func trail_point(u: float,t: float) -> Vector3:
+	if turn==0:
+		return center+side*u*size.x*0.5+forward*(t-0.5)*size.z
+	var angle := (t-0.5)*PI/2
+	var r := bend_radius+u*size.x*0.5
+	return center+side*turn*(bend_radius-r*cos(angle))+forward*r*sin(angle)
+
 # Blend out the natural undulations on the riding line, preserving the
 # hillside grade and meeting the original ground at the footprint edges.
 func surface(base: float, d: Vector3) -> float:
-	var u := absf(d.dot(side))*2/size.x
-	var t := clampf(d.dot(forward)/size.z+0.5,0,1)
+	var uv := trail_coords(d)
+	var u := absf(uv.x)
+	var t := clampf(uv.y,0,1)
 	var blend := (1-smoothstep(0.42,1.0,u))*smoothstep(0.0,0.25,minf(t,1-t))
-	return lerpf(base,grade_height+d.z*0.072,blend)+profile(u,t)
+	return lerpf(base,grade_height+d.z*0.072,blend)+profile(uv.x,t)
 
 func profile(u: float, t: float) -> float:
+	if turn!=0:
+		# Gentle entry, rising riding face, rounded crest and short backslope.
+		var ramp := clampf((u+1)/1.58,0,1)
+		var bank := smoothstep(0,1,ramp*ramp)*(1-smoothstep(0.58,1,u))
+		return size.y*bank*smoothstep(0,0.32,minf(t,1-t))
 	var shape := 0.0
 	match kind:
 		0: shape = pow(sin(PI*t),2)
@@ -68,8 +96,8 @@ func profile(u: float, t: float) -> float:
 	return size.y*shape*(1-smoothstep(0.42,1.0,absf(u)))
 
 func contains(point: Vector3) -> bool:
-	var d := point-center
-	return absf(d.dot(side))<=size.x*0.5 and absf(d.dot(forward))<=size.z*0.5
+	var uv := trail_coords(point-center)
+	return absf(uv.x)<=1.00001 and uv.y>=-0.00001 and uv.y<=1.00001
 
 func remaining(heights: PackedFloat32Array) -> float:
 	var delta := 0.0
@@ -89,17 +117,17 @@ func shape(heights: PackedFloat32Array, passes_left: int) -> float:
 	return released*area
 
 func wire_point(world, u: float, t: float) -> Vector3:
-	var p := center + side*u*size.x*0.5 + forward*(t-0.5)*size.z
+	var p := trail_point(u,t)
 	p.y = surface(world.elevation(p,world.original),p-center)+0.035
 	return p
 
 func draw(world, mesh: ImmediateMesh):
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	for line in range(-2,3):
+	for line in range(-4,5):
 		for j in 30:
-			mesh.surface_add_vertex(wire_point(world,line/2.0,j/30.0))
-			mesh.surface_add_vertex(wire_point(world,line/2.0,(j+1)/30.0))
+			mesh.surface_add_vertex(wire_point(world,line/4.0,j/30.0))
+			mesh.surface_add_vertex(wire_point(world,line/4.0,(j+1)/30.0))
 	for row in 11:
 		for j in 12:
 			mesh.surface_add_vertex(wire_point(world,j/6.0-1,row/10.0))

@@ -48,7 +48,7 @@ func run():
 		change += game.heights[i]-game.original[i]
 	ok = ok and absf(change)<0.001
 	print("Three scoops, overflow, undo and deposit: ",ok)
-	for kind in 3:
+	for kind in game.JumpPlan.NAMES.size():
 		var required := 0.0
 		for tier in [0.45,1.0,1.37,3.0]:
 			var result = check_design(game,kind,tier)
@@ -56,6 +56,9 @@ func run():
 			print("Jump ",kind," size ",tier," (",snappedf(design.required,0.01)," m³): ",result)
 			ok = ok and result and design.required>required
 			required = design.required
+	var terrain := check_terrain(game)
+	print("Berm direction, bounds and terrain seams: ",terrain)
+	ok = ok and terrain
 	var clean := check_overfill(game)
 	print("Overfill, neighbouring pile, undo and reuse: ",clean)
 	ok = ok and clean
@@ -82,7 +85,7 @@ func check_design(game, kind: int, tier: float) -> bool:
 	game.loose.clear()
 	game.spare_soil = 0.0
 	game.radius = 1.0
-	var supply := Vector3(-6,0,0)
+	var supply := Vector3(-16,0,0)
 	var point := Vector3(2,0,1)
 	game.design_action(point,0.6)
 	if game.choosing: return false
@@ -93,6 +96,9 @@ func check_design(game, kind: int, tier: float) -> bool:
 	if game.choosing: return false
 	game.design_action(point,0.3)
 	if not game.choosing: return false
+	key(game,KEY_RIGHT)
+	if not is_equal_approx(game.anchor.x,point.x+game.STEP): return false
+	key(game,KEY_LEFT)
 	key(game,KEY_1+kind)
 	game.size_slider.value = tier*100
 	key(game,KEY_D)
@@ -268,7 +274,7 @@ func check_extras(game) -> bool:
 		if not game.stroke(Vector3(-12,0,0),-1): return false
 		if not game.stroke(Vector3(12,0,0),1): return false
 	if not game.scoops.is_empty() or not game.pile.visible: return false
-	for kind in 3:
+	for kind in game.JumpPlan.NAMES.size():
 		game.heights = game.original.duplicate()
 		game.plan = game.JumpPlan.new(game,point,0.3,kind,3.0)
 		if not game.stroke(point,1): return false
@@ -284,3 +290,28 @@ func check_extras(game) -> bool:
 	for i in 3:
 		if not game.stroke(point,-1): return false
 	return not game.stroke(point,-1)
+
+func check_terrain(game) -> bool:
+	for kind in [3,4]:
+		var design = game.JumpPlan.new(game,Vector3(24,0,23),0.4,kind)
+		if not design.valid: return false
+		var edge = game.JumpPlan.new(game,Vector3(31.9,0,0),0,kind)
+		if edge.valid: return false
+		var bank: Vector3 = design.trail_point(0.58,0.5)
+		if not design.contains(bank) or design.profile(0.58,0.5)<1: return false
+		if design.profile(-0.9,0.5)>0.01 or design.profile(0.58,0)>0.001: return false
+		if (bank-design.center).dot(design.side)*(1 if kind==3 else -1)<=0: return false
+		for t in [0.1,0.5,0.9]:
+			var uv = design.trail_coords(design.trail_point(0.3,t)-design.center)
+			if not uv.is_equal_approx(Vector2(0.3,t)): return false
+	var far_mesh = game.chunks[0].mesh
+	game.stroke(Vector3(24,0,24),-1)
+	if game.chunks[0].mesh!=far_mesh: return false
+	# Four separate meshes share the vertex at (24,24).
+	var y: float = game.elevation(Vector3(24,0,24))
+	for z in [6,7]:
+		for x in [6,7]:
+			var tile = game.chunks[z*game.TILES+x].mesh.surface_get_arrays(0)
+			var idx = (7-z)*game.TILE*(game.TILE+1)+(7-x)*game.TILE
+			if not is_equal_approx(tile[Mesh.ARRAY_VERTEX][idx].y,y): return false
+	return true

@@ -86,7 +86,7 @@ func setup(eye: Camera3D, shovel: Node3D):
 	bob.custom_minimum_size.y = 32
 	settings.add_child(bob)
 	bob.value_changed.connect(set_bob_label)
-	bob.value = config.get_value("view","bob",35)
+	bob.value = config.get_value("view","bob",55)
 	set_bob_label(bob.value)
 	settings.add_child(volume_label)
 	volume.min_value = 0
