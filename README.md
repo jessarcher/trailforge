@@ -19,7 +19,7 @@ Terrain resets on exit. **Esc → Reset map** restores the clearing without leav
 
 Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and tilt the bike. Double-click to reset the view. Pick a preset and select **Spawn and ride**, or change the frame, accent, rims, helmet and jersey individually. Switching presets loads the new bike's default colours. You'll start where you're standing, facing the same way.
 
-![CUBE Stereo Hybrid ONE44 and individual colour controls](docs/garage.png)
+![Polygon Siskiu T7 and individual colour controls](docs/garage.png)
 
 | Preset | Wheels | Suspension |
 | --- | --- | --- |
@@ -32,12 +32,17 @@ Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and til
 
 These are stylised interpretations. The game simulates tyre contact and suspension at 240 steps per second. Wheelbase affects turn radius, weight transfer changes brake traction and pedalling gives less acceleration at high speed. Each wheel spins independently when the bike is airborne or skidding.
 
+![Counter-lean and outside pedal position during a turn](docs/cornering.png)
+
+Watch the rider through a turn. The bike leans farther than the torso, the rider looks toward the exit and the outside pedal drops when coasting. The rider's knees and elbows flex on impact and settle as the suspension rebounds.
+
 - **W** pedals, **S** slows down and reverses, and **A / D** steer.
 - **C** brakes with both wheels. Use **left mouse** for the front brake to tighten a turn. Hold **right mouse** at speed and steer to slide the rear wheel out. Release the brake and ease off the steering to regain grip. Holding **C** also lets the rear slide but slows you down faster.
 - On the ground, move the mouse forward or back to shift your weight. The rider eases back towards neutral.
 - Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Balance with small forward and backward mouse movements. Cadence, slope and the bike’s wheelbase influence the lift. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
-- Hold **Ctrl** as you enter a roller, then release on the downslope to pump. Tap **Space** to hop. Hopping from a crouch gives extra lift.
-- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Hold **W** for a front flip or **S** for a backflip. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Try a jump with at least a second of airtime. Release a little before 360° to slow the spin and line up both wheels with the landing.
+- Hold **Ctrl** as you enter a roller, then release on the downslope to pump.
+- **Hold Space** to compress on the bike. **Release** just before leaving the lip to hop. The load meter fills in about 0.36 seconds and stays full while held on the ground. A quick tap gives a smaller hop. Wheel bindings always give the small hop.
+- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Hold **W** for a front flip or **S** for a backflip. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Aim for about 1.5 seconds of airtime. Start letting go around 320° so the remaining momentum carries you into the landing. Flat-ground hops only give enough time for small tweaks.
 - Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Landing a little sideways costs speed. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
@@ -62,6 +67,8 @@ Press **B** to open the drone over bare ground, or hold **E** for half a second 
 - **Pump track** includes pump straight, rhythm line, whoops and camelback.
 - **Directional** includes left and right hips and shark fins.
 - **Dirt park** includes spine, dirt quarter, volcano and halfpipe.
+
+Jump takeoffs rise all the way to the lip, with a wider riding line and straight-cut sides. Rollers and pump lines keep rounded crests. The gravel flecks are embedded in the surface and won't disturb your wheels.
 
 Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and turn it up for a later, steeper rise without moving the crest. The preview and dirt estimate update together. **Reset shape** restores the default dimensions and lip. Berm, landing and bomb hole designs hide the slider.
 

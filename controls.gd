@@ -128,6 +128,13 @@ func bind_event(event):
 func pressed(event,action: String) -> bool:
 	return code_for(event)==keys[action]
 
+func released(event,action: String) -> bool:
+	if event is InputEventKey and not event.pressed:
+		return event.keycode==keys[action]
+	if event is InputEventMouseButton and not event.pressed:
+		return -event.button_index==keys[action]
+	return false
+
 func held(action: String) -> bool:
 	var code: int = keys[action]
 	return Input.is_key_pressed(code) if code>0 else Input.is_mouse_button_pressed(-code)

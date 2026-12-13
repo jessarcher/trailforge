@@ -82,21 +82,16 @@ func _ready():
 			faces.append_array([i,i+1,i+TILE+1,i+1,i+TILE+2,i+TILE+1])
 	packed.resize(N*N)
 	original = heights.duplicate()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://trail_surface.gdshader")
 	var grain := NoiseTexture2D.new()
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.041
 	noise.fractal_octaves = 5
 	grain.noise = noise
 	grain.seamless = true
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color("aaaa96"),Color.WHITE])
-	grain.color_ramp = ramp
-	mat.albedo_texture = grain
-	mat.uv1_triplanar = true
-	mat.uv1_scale = Vector3.ONE*0.21
+	grain.generate_mipmaps = true
+	mat.set_shader_parameter("grain",grain)
 	for i in TILES*TILES:
 		var ground := MeshInstance3D.new()
 		ground.material_override = mat
@@ -263,9 +258,9 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 		lighting.append(Vector3(dx,2*STEP,dz).normalized())
 		var field := lawn.get_noise_2d(v.x,v.z)*0.58+0.5
 		if packed[i]!=0 or absf(heights[i]-original[i])>0.005:
-			paint.append(Color("8c5336").lerp(Color("cb8755"),field))
+			paint.append(Color("89563e").lerp(Color("c78a60"),field))
 		else:
-			paint.append(Color("536f37").lerp(Color("b6b654"),field))
+			paint.append(Color("536f3700").lerp(Color("b6b65400"),field))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
@@ -383,6 +378,7 @@ func _input(event):
 		hold = 0
 		wait_release = true
 		buffered = 0
+		bike.cancel_hop()
 		pause_menu.open()
 		return
 	if bike.visible:
@@ -392,7 +388,12 @@ func _input(event):
 			return
 		if event is InputEventMouseMotion and bike.on_ground:
 			bike.weight_target = clampf(bike.weight_target+event.relative.y*0.008,-1,1)
-		if controls.pressed(event,"Jump"): bike.hop()
+		if controls.pressed(event,"Jump"):
+			bike.begin_hop()
+			# Wheel bindings only send a momentary pulse.
+			if -controls.keys["Jump"] in [4,5,6,7]: bike.release_hop()
+		elif controls.released(event,"Jump"):
+			bike.release_hop()
 		return
 	if controls.pressed(event,"Drone") and not plan:
 		var centre := eye.position-Vector3.BACK.rotated(Vector3.UP,eye.rotation.y)*3
@@ -450,16 +451,19 @@ func _process(dt):
 			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
+		elif bike.charging: state = "LOAD  %d%%" % roundi(100*bike.preload_amount)
 		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
 		elif bike.skid>0.55: state = "DRIFT" if absf(bike.slip)>0.4 else "SKID"
 		elif bike.crouch>0.5: state = "PUMP"
 		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(absf(bike.speed)*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
-		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
+		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hold / release hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if not bike.on_ground:
 			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Whip     Release to straighten" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
 			if bike.held_at_launch!=0: hints.text += "    •    Release pedal first"
 			hud.text = "AIR    /    %.2f s     •     %d° rotation    •    %d° sideways" % [bike.air_time,roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
+		elif bike.charging:
+			hints.text = "Release %s to hop     •     Time it with the lip" % controls.label("Jump")
 		elif bike.trick_time>0:
 			hud.text += "     •     "+bike.trick
 		elif bike.balance:

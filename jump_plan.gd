@@ -108,7 +108,7 @@ func surface(base: float, d: Vector3) -> float:
 	var uv := trail_coords(d)
 	var u := absf(uv.x)
 	var t := clampf(uv.y,0,1)
-	var blend := (1-smoothstep(0.42,1.0,u))*smoothstep(0.0,0.25,minf(t,1-t))
+	var blend := shoulder(u)*smoothstep(0.0,0.25,minf(t,1-t))
 	return lerpf(base,grade_height+d.z*0.072,blend)+profile(uv.x,t)
 
 # Bend only the uphill face, keeping the lip location and height fixed.
@@ -116,44 +116,57 @@ func face(fraction: float) -> float:
 	var x := clampf(fraction,0,1)
 	return pow(x,lip) if lip!=1.0 else x
 
+# Straight-cut shoulders leave a broad, level deck. Keep the softer
+# transitions on excavations and banks.
+func shoulder(u: float) -> float:
+	if kind==HOLE or turn!=0: return 1-smoothstep(0.42,1,u)
+	return clampf((1-u)/0.28,0,1)
+
+# A concave run-in reaches its steepest gradient at the edge. The
+# backslope is a separate plane so the lip doesn't roll over early.
+func ramp(x: float) -> float:
+	return pow(face(x),1.85)
+
+func cut(x: float) -> float:
+	return clampf(x,0,1)
+
 func mound(t: float, start: float, crest: float, end: float) -> float:
-	return smoothstep(0,1,face((t-start)/(crest-start)))*(1-smoothstep(crest,end,t))
+	return ramp((t-start)/(crest-start))*cut((end-t)/(end-crest))
 
 func profile(u: float,t: float) -> float:
 	# Monotonic remap moves the crest without breaking the end tangents.
 	t -= bias*t*(1-t)
 	if turn!=0:
 		# Gentle entry, rising riding face, rounded crest and short backslope.
-		var ramp := clampf((u+1)/1.58,0,1)
-		var bank := smoothstep(0,1,ramp*ramp)*(1-smoothstep(0.58,1,u))
+		var bank_face := clampf((u+1)/1.58,0,1)
+		var bank := smoothstep(0,1,bank_face*bank_face)*(1-smoothstep(0.58,1,u))
 		return size.y*bank*smoothstep(0,0.32,minf(t,1-t))
 	var shape := 0.0
 	match kind:
 		0: shape = pow(sin(PI*(face(t*2)*0.5 if t<0.5 else t)),2)
 		1:
-			# A rising takeoff with a rounded lip and eased back slope.
-			var ramp := face(t/0.76)
-			shape = smoothstep(0,1,ramp*ramp)*(1-smoothstep(0.76,1.0,t))
-		2: shape = smoothstep(0,1,face(t/0.36))*(1-smoothstep(0.64,1,t))
-		5: shape = smoothstep(0,0.23,t)*(1-smoothstep(0.23,1,t))
+			shape = mound(t,0,0.76,1)
+		2: shape = ramp(t/0.36)*pow(cut((1-t)/0.36),1.5)
+		5: shape = cut(t/0.23)*pow(cut((1-t)/0.77),1.55)
 		6:
-			var takeoff := smoothstep(0,1,pow(face(t/0.32),2))*(1-smoothstep(0.32,0.44,t))
-			var landing := smoothstep(0.46,0.59,t)*(1-smoothstep(0.59,1,t))
+			var takeoff := mound(t,0,0.32,0.44)
+			var landing := cut((t-0.46)/0.13)*pow(cut((1-t)/0.41),1.55)
 			shape = 0.62*takeoff+landing
 		HOLE: shape = -pow(sin(PI*t),2)
 		8,9,10:
 			var triple := kind==9
 			var down := kind==10
 			var takeoff := mound(t,0,0.26,0.37)
-			var landing := smoothstep(0.61,0.72,t)*(1-smoothstep(0.72,1,t))
+			var landing := cut((t-0.61)/0.11)*pow(cut((1-t)/0.28),1.55)
 			shape = takeoff+landing*(0.52 if down else 1.0)
 			if triple: shape += 0.66*mound(t,0.37,0.49,0.61)
 		11:
-			shape = smoothstep(0,1,face(t/0.55))*(1-smoothstep(0.76,0.82,t))
+			shape = ramp(t/0.55)*cut((0.82-t)/0.06)
 		12,13,14:
 			var waves := 5 if kind==14 else 3
 			var phase := t*waves
-			shape = mound(fposmod(phase,1),0,0.5,1)
+			var wave := fposmod(phase,1)
+			shape = pow(sin(PI*(face(wave*2)*0.5 if wave<0.5 else wave)),2)
 			if kind==13: shape *= 0.48+0.26*floor(phase)
 		15:
 			shape = mound(t,0,0.29,0.5)+mound(t,0.5,0.71,1)+0.44*pow(sin(PI*t),8)
@@ -165,15 +178,15 @@ func profile(u: float,t: float) -> float:
 		18,19:
 			var across := u*(-1 if kind==18 else 1)
 			shape = mound(t,0,0.69+across*0.12,1)*smoothstep(-0.94,0.54,across)
-		20: shape = smoothstep(0,1,pow(face(2*minf(t,1-t)),2))
-		21: shape = smoothstep(0,1,pow(face(t/0.74),2.6))*(1-smoothstep(0.81,1,t))
+		20: shape = ramp(2*minf(t,1-t))
+		21: shape = pow(face(t/0.74),2.6)*cut((1-t)/0.19)
 		22:
 			var radial := Vector2(u,2*t-1).length()
-			shape = smoothstep(0,1,face((1-radial)/0.79))
+			shape = ramp((1-radial)/0.79)
 		23:
 			var wall := 1-2*minf(t,1-t)
-			shape = smoothstep(0,1,pow(face(wall/0.77),2))*(1-smoothstep(0.80,1,wall))
-	return size.y*shape*(1-smoothstep(0.42,1.0,absf(u)))
+			shape = ramp(wall/0.77)*cut((1-wall)/0.20)
+	return size.y*shape*shoulder(absf(u))
 
 func contains(point: Vector3) -> bool:
 	var uv := trail_coords(point-center)

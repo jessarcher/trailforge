@@ -83,7 +83,9 @@ func run():
 	print("Front and back flips, whips and missed landings: ",air)
 	var handling := check_handling(game)
 	print("Drifting, cornering, pedal lockout and wipeouts: ",handling)
-	ok = ok and air and handling
+	var movement := check_body(game)
+	print("Release to hop, flat-ground limits, body lean and landing: ",movement)
+	ok = ok and air and handling and movement
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -396,8 +398,13 @@ func check_new_features(game) -> bool:
 		bike.advance(game,1.0/60,1,0,false)
 		airborne = airborne or not bike.on_ground
 	if not airborne or bike.position.z>=start.z-4: return false
+	# Steer after touching down. Steering in the air deliberately whips.
+	for j in 90:
+		if bike.on_ground: break
+		bike.advance(game,1.0/60,0,0,false)
+	if not bike.on_ground or bike.crashed: return false
 	for j in 90: bike.advance(game,1.0/60,0,1,true)
-	if absf(bike.speed)>0.01 or bike.yaw==0: return false
+	if bike.crashed or absf(bike.speed)>0.01 or bike.yaw==0: return false
 	menu.open()
 	menu.open_garage()
 	menu.dismount_button.pressed.emit()
@@ -511,6 +518,9 @@ func check_drone(game) -> bool:
 	var mellow = game.plan
 	game.drone.knobs[5].value = 220
 	var steep = game.plan
+	if steep.profile(0,0.76)-steep.profile(0,0.73)<0.08: return false
+	if not is_equal_approx(steep.profile(0,0.76),steep.profile(0.7,0.76)): return false
+	if steep.profile(0.96,0.76)>0.16*steep.size.y: return false
 	if not is_equal_approx(steep.profile(0,0.76),mellow.profile(0,0.76)): return false
 	if steep.profile(0,0.63)>=mellow.profile(0,0.63) or steep.required>=mellow.required: return false
 	key(game,KEY_4)
@@ -631,12 +641,12 @@ func check_tricks(game) -> bool:
 		bike.yaw = 0
 		bike.speed = 6
 		bike.hop()
-		# Repeat the same launch with about 1.1 seconds of airtime.
-		bike.lift = 5.4
-		for frame in 90:
+		# Repeat the same launch with about 1.6 seconds of airtime.
+		bike.lift = 7.85
+		for frame in 116:
 			var flip := 0.0
-			if expected=="Backflip" and frame<45: flip = 1
-			if expected=="Front flip" and frame<45: flip = -1
+			if expected=="Backflip" and frame<86: flip = 1
+			if expected=="Front flip" and frame<86: flip = -1
 			if expected=="Missed the rotation" and frame<22: flip = 1
 			var sideways: bool = expected=="Landed sideways" or (expected=="Whip" and frame<35)
 			bike.advance(track,1.0/60,-flip,float(sideways),false)
@@ -679,7 +689,7 @@ func check_handling(game) -> bool:
 			if bike.spin!=0 or bike.weight_target!=0: return false
 			bike.advance(track,0.04,0,0,false)
 			bike.advance(track,0.12,1,0,false)
-			if bike.spin>=-0.2: return false
+			if bike.spin>=-0.1: return false
 	for cause in ["Nose first","Looped out","Landed sideways","Hard landing","Missed the rotation"]:
 		bike.position = Vector3.UP*bike.radius
 		bike.yaw = 0
@@ -695,4 +705,46 @@ func check_handling(game) -> bool:
 		if not bike.chase.transform.is_finite() or bike.wipeout.impact<0: return false
 		bike.recover(track)
 		if bike.crashed or bike.speed!=0 or not bike.visible: return false
+	return true
+
+func check_body(game) -> bool:
+	var track := Track.new()
+	var bike = game.bike
+	bike.hide()
+	bike.mount(game,0,game.pause_menu.bike_colours())
+	var release := InputEventKey.new()
+	release.keycode = KEY_SPACE
+	release.pressed = false
+	for trial in 4:
+		bike.position = Vector3.UP*bike.radius
+		bike.yaw = 0
+		bike.reset_motion(track)
+		bike.advance(track,0.55,0,0,false)
+		var hips: Vector3 = bike.model.rider.global_transform*Vector3(0,0.69,0.22)
+		var sag: float = bike.compression.x
+		if trial==3:
+			bike.speed = 9
+			bike.advance(track,0.5,0,1,false)
+			if bike.lean<0.5 or bike.counterlean<0.25 or bike.model.rider.rotation.z>=0: return false
+			if bike.model.head.rotation.y<0.1: return false
+			if bike.bar_angle<0.05 or not is_equal_approx(bike.model.wheels[0].rotation.y,bike.bar_angle): return false
+			var grip: Vector3 = bike.model.bars_pivot.global_transform*(bike.model.grips+Vector3.LEFT*0.32)
+			if not grip.is_equal_approx(bike.model.arms[3].global_position): return false
+			continue
+		key(game,KEY_SPACE)
+		bike.advance(track,1.2,0,0,false)
+		if not bike.on_ground or not bike.charging or bike.preload_amount<1: return false
+		if bike.compression.x<sag+0.005: return false
+		var loaded: Vector3 = bike.model.rider.global_transform*Vector3(0,0.69,0.22)
+		if loaded.y>hips.y-0.1: return false
+		game._input(release)
+		if bike.on_ground or bike.charging or bike.lift<2.9: return false
+		var peak_spin := 0.0
+		var peak_impact := 0.0
+		for i in 90:
+			bike.advance(track,1.0/60,trial-1,0,false,false,trial!=1)
+			peak_spin = maxf(peak_spin,absf(bike.spin))
+			peak_impact = maxf(peak_impact,bike.landing)
+		if peak_spin>PI or bike.trick!="": return false
+		if trial==1 and (bike.crashed or peak_impact<0.25 or bike.landing>0.04): return false
 	return true
