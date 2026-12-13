@@ -182,7 +182,8 @@ func check_controls(game) -> bool:
 	key(game,KEY_ESCAPE)
 	var menu = game.pause_menu
 	ok = ok and paused and menu.visible and not game.can_process() and menu.can_process()
-	menu.main.get_child(2).pressed.emit()
+	ok = ok and menu.logo.is_visible_in_tree() and menu.logo.texture != null
+	menu.settings_button.pressed.emit()
 	var previous: float = menu.slider.value
 	menu.slider.value = 92
 	ok = ok and menu.settings.visible and game.eye.fov==92

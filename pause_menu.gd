@@ -19,6 +19,8 @@ var slider := HSlider.new()
 var readout := Label.new()
 var volume := HSlider.new()
 var volume_label := Label.new()
+var logo := TextureRect.new()
+var settings_button: Button
 var resume_button: Button
 var camera: Camera3D
 var tool_node: Node3D
@@ -48,13 +50,21 @@ func setup(eye: Camera3D, shovel: Node3D):
 		panel.add_child(page)
 		page.custom_minimum_size.x = 340
 		page.add_theme_constant_override("separation",16)
+		if page == main:
+			logo.texture = preload("res://branding/logo.png")
+			logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			logo.custom_minimum_size.y = 113
+			page.add_child(logo)
 		var title := Label.new()
-		title.text = "TRAILFORGE   /   PAUSED" if page==main else "SETTINGS"
+		title.text = "PAUSED" if page==main else "SETTINGS"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if page == main else HORIZONTAL_ALIGNMENT_LEFT
 		title.add_theme_font_size_override("font_size",24)
 		title.add_theme_color_override("font_color",Color("ffd781"))
 		page.add_child(title)
 	resume_button = button(main,"Resume",resume)
-	button(main,"Settings",open_settings)
+	settings_button = button(main,"Settings",open_settings)
 	button(main,"Quit game",func(): get_tree().quit())
 	setup_puzzle(panel)
 	settings.add_child(readout)
