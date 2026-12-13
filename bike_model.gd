@@ -271,7 +271,7 @@ func build(index: int):
 		for j in 3:
 			box(shoe,Vector3(0,0.048,-0.029*j),Vector3(0.075,0.009,0.012),trim)
 
-func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0):
+func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0, elapsed := 0.0):
 	frame.rotation.x = atan2(rear-front,2*half_base)
 	frame.position.y = -(front+rear)*0.5
 	for item in links:
@@ -283,21 +283,24 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		connect_points(item[0],a.lerp(b,item[4]),a.lerp(b,item[5]))
 	# Animate the torso about the hips, then solve limb endpoints in rider space.
 	var pivot := Vector3(0,0.69,0.22)
-	rider.rotation = Vector3(0.22*weight-0.16*crouch,0,-fall*2.9)
-	rider.position = Vector3(fall*0.55,sin(PI*fall)*0.54-0.08*fall,-fall*0.68).rotated(Vector3.BACK,-fall*1.45)
-	rider.position += (pivot-rider.basis*pivot+Vector3(0,-0.105*crouch,weight*0.145))*(1-fall)
+	rider.rotation = Vector3(0.22*weight-0.16*crouch,0,0)
+	rider.position = pivot-rider.basis*pivot+Vector3(0,-0.105*crouch,weight*0.145)
+	var brace := smoothstep(0.38,0.85,elapsed)
 	var inv := rider.transform.affine_inverse()
 	for j in 2:
 		var s := j*2-1
 		var shoulder := Vector3(0.16*s,1.09,-0.13)
-		var hand := (inv*(grips+Vector3.RIGHT*s*0.32)).lerp(Vector3(0.36*s,0.77,-0.37),fall)
+		var flail := sin(elapsed*12+s)*(1-brace)
+		var reach := Vector3(s*(0.56-0.27*brace),1.14+0.24*flail,-0.42-0.11*brace)
+		var hand := (inv*(grips+Vector3.RIGHT*s*0.32)).lerp(reach,fall)
 		var elbow := (hand+shoulder)*0.5+Vector3(0.12*s,-0.05,0.12+0.08*crouch)
 		connect_points(arms[j*4],shoulder,elbow)
 		connect_points(arms[j*4+1],elbow,hand)
 		connect_points(arms[j*4+2],elbow.lerp(shoulder,0.06),elbow.lerp(shoulder,0.19))
 		arms[j*4+3].position = hand
 		var pedal := Vector3(0.13*s,-0.025+0.16*s*cos(crank),0.12-0.16*s*sin(crank))
-		var foot := (inv*(pedal+Vector3.UP*0.058)).lerp(pedal,fall)
+		var kick := Vector3(0.21*s,0.11+0.13*flail,0.38+0.24*flail)
+		var foot := (inv*(pedal+Vector3.UP*0.058)).lerp(kick,fall)
 		var hip := Vector3(0.105*s,0.67,0.22)
 		var knee := (hip+foot)/2+Vector3(0.05*s,0,-0.18-0.09*s*cos(crank)-0.06*crouch)
 		connect_points(legs[j*3],hip,knee)

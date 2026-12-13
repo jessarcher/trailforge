@@ -81,7 +81,9 @@ func run():
 	ok = ok and layout and dynamics
 	var air := check_tricks(game)
 	print("Front and back flips, whips and missed landings: ",air)
-	ok = ok and air
+	var handling := check_handling(game)
+	print("Drifting, cornering, pedal lockout and wipeouts: ",handling)
+	ok = ok and air and handling
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -114,7 +116,13 @@ func check_design(game, kind: int, tier: float) -> bool:
 	key(game,KEY_RIGHT)
 	if not is_equal_approx(game.anchor.x,point.x+game.STEP): return false
 	key(game,KEY_LEFT)
-	key(game,KEY_1+kind)
+	if kind<game.JumpPlan.BASIC_COUNT:
+		key(game,KEY_1+kind)
+	else:
+		key(game,KEY_9)
+		if not game.drone.more.visible: return false
+		game.drone.choices[kind].pressed.emit()
+		if game.drone.more.visible: return false
 	game.size_slider.value = tier*100
 	key(game,KEY_E)
 	key(game,KEY_ENTER)
@@ -138,10 +146,15 @@ func check_design(game, kind: int, tier: float) -> bool:
 	for i in plan.cells.size():
 		if not is_equal_approx(game.heights[plan.cells[i]],plan.target[i]): return false
 	var change := 0.0
-	for i in game.heights.size():
-		change += game.heights[i]-game.original[i]
-		if not plan.footprint.has(i) and game.heights[i]>outside[i]+0.00001:
-			return false
+	# Skip unmodified rows using packed-array comparisons.
+	for row in game.N:
+		var start: int = row*game.N
+		var end: int = start+game.N
+		if game.heights.slice(start,end)==game.original.slice(start,end): continue
+		for i in range(start,end):
+			change += game.heights[i]-game.original[i]
+			if not plan.footprint.has(i) and game.heights[i]>outside[i]+0.00001:
+				return false
 	if absf(change*plan.area+game.spare_soil-stock)>0.001: return false
 	key(game,KEY_Z)
 	if game.passes!=7 or game.plan!=plan: return false
@@ -433,10 +446,9 @@ func check_upgrades(game) -> bool:
 	bike.lift = -15
 	bike.advance(game,0.04,0,0,false)
 	if not bike.crashed: return false
-	for n in 15: game._process(0.1)
-	if bike.visible or not game.shovel.visible: return false
-	menu.open()
-	menu.start_ride()
+	for n in 22: game._process(0.1)
+	if bike.crashed or not bike.visible or game.shovel.visible or not bike.chase.current: return false
+	if bike.model.helmet.albedo_color!=Color.RED or not menu.bike_active: return false
 	bike.position.z = 1.01-game.EXTENT
 	bike.speed = 9
 	bike.advance(game,0.04,0,0,false)
@@ -491,7 +503,21 @@ func check_drone(game) -> bool:
 	if not is_equal_approx(game.anchor.x,1.5): return false
 	key(game,KEY_Q)
 	if not is_equal_approx(game.heading,PI/12): return false
+	key(game,KEY_9)
+	key(game,KEY_ESCAPE)
+	if game.drone.more.visible or not game.choosing: return false
+	key(game,KEY_2)
+	game.drone.knobs[5].value = 60
+	var mellow = game.plan
+	game.drone.knobs[5].value = 220
+	var steep = game.plan
+	if not is_equal_approx(steep.profile(0,0.76),mellow.profile(0,0.76)): return false
+	if steep.profile(0,0.63)>=mellow.profile(0,0.63) or steep.required>=mellow.required: return false
+	key(game,KEY_4)
+	if game.drone.knobs[5].visible: return false
 	key(game,KEY_7)
+	game.drone.adjust("Reset shape")
+	if not game.drone.knobs[5].visible or game.plan.lip!=1: return false
 	game.drone.knobs[1].value = 150
 	game.drone.knobs[2].value = 75
 	game.drone.knobs[3].value = 130
@@ -613,8 +639,60 @@ func check_tricks(game) -> bool:
 			if expected=="Front flip" and frame<45: flip = -1
 			if expected=="Missed the rotation" and frame<22: flip = 1
 			var sideways: bool = expected=="Landed sideways" or (expected=="Whip" and frame<35)
-			bike.advance(track,1.0/60,0,float(sideways),false,false,false,false,false,flip)
+			bike.advance(track,1.0/60,-flip,float(sideways),false)
 		if bike.crashed:
 			if bike.reason!=expected: return false
 		elif not bike.on_ground or bike.trick!=expected: return false
+	return true
+
+func check_handling(game) -> bool:
+	var track := Track.new()
+	var bike = game.bike
+	var coast := 0.0
+	bike.hide()
+	bike.mount(game,0,game.pause_menu.bike_colours())
+	for trial in 5:
+		bike.position = Vector3.UP*bike.radius
+		bike.yaw = 0
+		bike.reset_motion(track)
+		bike.advance(track,0.4,0,0,false)
+		bike.speed = 10
+		bike.advance(track,0.4,0,1,trial==1,false,false,trial==2,trial==3)
+		if bike.crashed: return false
+		if trial==0:
+			coast = bike.yaw
+		elif trial in [1,2,3]:
+			if bike.yaw<=coast*1.2: return false
+			if trial==2:
+				if bike.skid!=0 or bike.rolling.y<=0: return false
+			else:
+				if bike.skid<0.9 or bike.drift_view<0.05 or bike.slip<1 or absf(bike.rolling.y)>0.1: return false
+				bike.advance(track,0.55,0,0,false)
+				if bike.skid>0 or absf(bike.slip)>0.1: return false
+		else:
+			bike.advance(track,0.1,1,0,false)
+			bike.hop()
+			var motion := InputEventMouseMotion.new()
+			motion.relative = Vector2(0,350)
+			game._input(motion)
+			bike.advance(track,0.22,1,0,false)
+			if bike.spin!=0 or bike.weight_target!=0: return false
+			bike.advance(track,0.04,0,0,false)
+			bike.advance(track,0.12,1,0,false)
+			if bike.spin>=-0.2: return false
+	for cause in ["Nose first","Looped out","Landed sideways","Hard landing","Missed the rotation"]:
+		bike.position = Vector3.UP*bike.radius
+		bike.yaw = 0
+		bike.reset_motion(track)
+		bike.speed = 8
+		bike.crash(cause)
+		bike.advance(track,0.45,0,0,false)
+		var separation: Vector3 = bike.wipeout.rider-bike.wipeout.frame
+		if cause=="Nose first" and separation.z>=-1: return false
+		if cause=="Looped out" and separation.z<=1: return false
+		if cause=="Landed sideways" and absf(separation.x)<1: return false
+		bike.advance(track,1.5,0,0,false)
+		if not bike.chase.transform.is_finite() or bike.wipeout.impact<0: return false
+		bike.recover(track)
+		if bike.crashed or bike.speed!=0 or not bike.visible: return false
 	return true

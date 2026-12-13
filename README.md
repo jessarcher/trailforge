@@ -30,21 +30,22 @@ Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and til
 | Tiny Baby Bike | 12″ | Rigid |
 | CUBE Stereo Hybrid ONE44 | 29″ | Full, pedal assist up to 25 km/h |
 
-These are stylised interpretations with simplified spring and damping physics. Wheel size, wheelbase and suspension vary by preset.
+These are stylised interpretations. The game simulates tyre contact and suspension at 240 steps per second. Wheelbase affects turn radius, weight transfer changes brake traction and pedalling gives less acceleration at high speed. Each wheel spins independently when the bike is airborne or skidding.
 
 - **W** pedals, **S** slows down and reverses, and **A / D** steer.
-- **C** brakes with both wheels. Use **left mouse** for front brake or **right mouse** for rear brake. Move the mouse forward or back to shift your weight. The rider eases back towards neutral.
+- **C** brakes with both wheels. Use **left mouse** for the front brake to tighten a turn. Hold **right mouse** at speed and steer to slide the rear wheel out. Release the brake and ease off the steering to regain grip. Holding **C** also lets the rear slide but slows you down faster.
+- On the ground, move the mouse forward or back to shift your weight. The rider eases back towards neutral.
 - Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Balance with small forward and backward mouse movements. Cadence, slope and the bike’s wheelbase influence the lift. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
 - Hold **Ctrl** as you enter a roller, then release on the downslope to pump. Tap **Space** to hop. Hopping from a crouch gives extra lift.
-- In the air, use **A / D** for a sideways whip. Tap **↑ / ↓** or shift your weight with the mouse to tweak pitch. Hold **↑** for a front flip or **↓** for a backflip. Hold **Ctrl** to tuck and rotate faster. Try a jump with at least a second of airtime. Release a little before 360° to slow the spin and line up both wheels with the landing.
-- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Reopen the garage to ride again.
+- In the air, use **A / D** for a sideways whip. Tap **W / S** to adjust pitch. Hold **W** for a front flip or **S** for a backflip. If you're pedalling at takeoff, release **W** and press it again in the air to start rotating. Hold **Ctrl** to tuck and rotate faster. Try a jump with at least a second of airtime. Release a little before 360° to slow the spin and line up both wheels with the landing.
+- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Landing a little sideways costs speed. A bigger mismatch can send the rider sliding away from the bike. After a crash you automatically remount the same bike at your last stable spot in about two seconds.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
 ## Build trails with the free camera
 
 Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys.
 
-![A roller preview and the trail builder in free camera mode](docs/drone.png)
+![More trail designs and lip steepness in free camera mode](docs/drone.png)
 
 | Keys | Designs |
 | --- | --- |
@@ -53,6 +54,16 @@ Press **B** to open the drone over bare ground, or hold **E** for half a second 
 | 6 | Landing with a steep back and a long downslope |
 | 7 | Step-up with a lower lip and raised landing |
 | 8 | Bomb hole that cuts into the ground and returns spare soil |
+| 9 | **More** opens 16 additional dirt designs. Press **Esc** to return to the current outline. |
+
+**More** includes four groups of features.
+
+- **Jumps & drops** includes double, triple, step-down and drop.
+- **Pump track** includes pump straight, rhythm line, whoops and camelback.
+- **Directional** includes left and right hips and shark fins.
+- **Dirt park** includes spine, dirt quarter, volcano and halfpipe.
+
+Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and turn it up for a later, steeper rise without moving the crest. The preview and dirt estimate update together. **Reset shape** restores the default dimensions and lip. Berm, landing and bomb hole designs hide the slider.
 
 1. Fly with **WASD**. Hold **Space** to climb, **Ctrl** to descend or **Shift** for speed. **Right drag** to look around and scroll to fly along the viewing direction. **F** frames your design and **Home** returns the camera to your builder. Moving the camera leaves the outline in place.
 2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
@@ -65,7 +76,7 @@ Where a new outline crosses a finished design, the higher surface wins. Turn on 
 
 ## Codex Cloud
 
-Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing.
+Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing, menus, riding physics and crash recovery.
 
 For Windows exports run `bash setup.sh --windows`, then `mkdir -p build` and `$HOME/.local/bin/godot --headless --export-release Windows build/Trailforge.exe`.
 

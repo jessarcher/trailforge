@@ -1,5 +1,6 @@
 extends Node3D
 
+const Wipeout = preload("res://wipeout.gd")
 const Model = preload("res://bike_model.gd")
 var model := Model.new()
 var axle: float
@@ -23,8 +24,18 @@ var trick := ""
 var trick_time := 0.0
 var lift_effort := 0.0
 var camera_side := 0.0
+var drift_view := 0.0
 var reason := ""
 var slip := 0.0
+var pressure := Vector2.ZERO
+var rolling := Vector2.ZERO
+var skid := 0.0
+var steer_angle := 0.0
+var held_at_launch := 0.0
+var safe_position := Vector3.ZERO
+var safe_yaw := 0.0
+var wipeout: Wipeout
+var dust := CPUParticles3D.new()
 var balance := false
 var wheelie := 0.0
 var crashed := false
@@ -45,6 +56,26 @@ func _ready():
 	chase.top_level = true
 	chase.fov = 72
 	chase.current = false
+	var dirt := SphereMesh.new()
+	dirt.radius = 0.022
+	dirt.height = 0.035
+	dirt.radial_segments = 5
+	dirt.rings = 2
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = Color("aa7043")
+	dirt.material = clay
+	dust.mesh = dirt
+	dust.emitting = false
+	dust.local_coords = false
+	dust.amount = 55
+	dust.lifetime = 0.36
+	dust.direction = Vector3(0,1,0.6)
+	dust.spread = 45
+	dust.initial_velocity_min = 0.7
+	dust.initial_velocity_max = 2.2
+	dust.scale_amount_min = 0.32
+	dust.gravity = Vector3.DOWN*9.81
+	add_child(dust)
 
 func mount(world, index: int, colours: Array):
 	var changed: bool = model.spec!=Model.BIKES[index]
@@ -56,44 +87,63 @@ func mount(world, index: int, colours: Array):
 		yaw = world.eye.rotation.y
 		position = world.eye.position
 	if not visible or changed or crashed:
-		crashed = false
-		fall_time = 0
-		compression = Vector2.ZERO
-		travel = Vector2(model.spec.fork,model.spec.shock)
-		accumulator = 0
-		contact = [true,true]
-		pitch_rate = 0
-		weight = 0
-		weight_target = 0
-		crouch = 0
-		slip = 0
-		air_time = 0
-		spin = 0
-		spin_rate = 0
-		whip = 0
-		max_whip = 0
-		trick_time = 0
-		trick = ""
-		lift_effort = 0
-		camera_side = 0
-		reason = ""
-		balance = false
-		wheelie = 0
-		speed = 0
-		lift = 0
-		lean = 0
-		on_ground = true
-		var ahead := Vector3.FORWARD.rotated(Vector3.UP,yaw)*axle
-		var front: float = world.elevation(position+ahead)
-		var back: float = world.elevation(position-ahead)
-		pitch = atan2(front-back,axle*2)
-		position.y = (front+back)/2+radius
-		show()
-		update_pose(world)
+		reset_motion(world)
 	chase.make_current()
 
+func recover(world):
+	position = safe_position
+	yaw = safe_yaw
+	reset_motion(world)
+
+func reset_motion(world):
+	wipeout = null
+	pressure = Vector2.ZERO
+	rolling = Vector2.ZERO
+	skid = 0
+	steer_angle = 0
+	held_at_launch = 0
+	safe_position = position
+	safe_yaw = yaw
+	crashed = false
+	fall_time = 0
+	compression = Vector2.ZERO
+	travel = Vector2(model.spec.fork,model.spec.shock)
+	accumulator = 0
+	contact = [true,true]
+	pitch_rate = 0
+	weight = 0
+	weight_target = 0
+	crouch = 0
+	slip = 0
+	air_time = 0
+	spin = 0
+	spin_rate = 0
+	whip = 0
+	max_whip = 0
+	trick_time = 0
+	trick = ""
+	lift_effort = 0
+	camera_side = 0
+	drift_view = 0
+	reason = ""
+	balance = false
+	wheelie = 0
+	speed = 0
+	lift = 0
+	lean = 0
+	on_ground = true
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP,yaw)*axle
+	var front: float = world.elevation(position+ahead)
+	var back: float = world.elevation(position-ahead)
+	pitch = atan2(front-back,axle*2)
+	position.y = (front+back)/2+radius
+	show()
+	update_pose(world)
+
 func crash(cause := "Wipeout"):
+	if crashed: return
 	crashed = true
+	wipeout = Wipeout.new(self,cause)
 	reason = cause
 	spin = wrapf(spin,-PI,PI)
 	speed = 0
@@ -110,16 +160,15 @@ func hop():
 	pitch_rate += 0.42
 
 # Integrate at fixed intervals so a slow render frame can't skip a lip.
-func advance(world, dt: float, pedal: float, steering: float, brake: bool, manual := false, pump := false, front_brake := false, rear_brake := false, flip := 0.0):
+func advance(world, dt: float, pedal: float, steering: float, brake: bool, manual := false, pump := false, front_brake := false, rear_brake := false):
 	accumulator += dt
 	while accumulator+1e-9>=STEP:
 		accumulator -= STEP
 		if crashed:
 			fall_time += STEP
-			spin = move_toward(spin,0,STEP*8)
-			whip = move_toward(whip,0,STEP*4)
+			wipeout.advance(world,STEP)
 			continue
-		integrate(world,pedal,steering,brake or front_brake,brake or rear_brake,manual,pump,flip)
+		integrate(world,pedal,steering,brake or front_brake,brake or rear_brake,manual,pump)
 	update_pose(world)
 
 # The circular tyre rolls over the highest supporting sample under its arc.
@@ -139,11 +188,8 @@ func tyre(world, p: Vector3, dir: Vector3) -> Vector2:
 # Spin around the rider's centre of mass independently of the ballistic
 # trajectory. Tucking speeds rotation. Opening up brakes it before touchdown.
 func tweak(steering: float, flip: float):
-	var stick := flip
-	if stick==0:
-		stick = signf(weight)*smoothstep(0.46,0.93,absf(weight))
 	var limit := 8.35+crouch*1.7
-	spin_rate = move_toward(spin_rate,stick*limit,STEP*(48 if stick!=0 else 56))
+	spin_rate = move_toward(spin_rate,flip*limit,STEP*(48 if flip!=0 else 56))
 	spin += spin_rate*STEP
 	whip = move_toward(whip,steering*1.08,STEP*(3.8 if steering!=0 else 5.2))
 	max_whip = maxf(max_whip,absf(whip))
@@ -155,7 +201,16 @@ func touchdown(grade: float):
 		crash("Landed sideways")
 	elif absf(spin)>0.1 and (absf(error)>0.81 or absf(spin_rate)>7.5 and absf(error)>0.45):
 		crash("Missed the rotation")
-	if not crashed and (turns!=0 or max_whip>0.53):
+	if crashed: return
+	# Touching down partway through a whip scrubs speed as the tyres
+	# recover lateral grip. Preserve the incoming velocity in world space.
+	if absf(whip)>0.01:
+		yaw += whip
+		var velocity := Vector2(speed,slip).rotated(whip)
+		speed = velocity.x
+		slip = velocity.y
+		whip = 0
+	if turns!=0 or max_whip>0.53:
 		trick = "Backflip" if turns>0 else "Front flip"
 		if absi(turns)>1: trick += " ×%d" % absi(turns)
 		if turns==0: trick = "Whip"
@@ -165,7 +220,7 @@ func touchdown(grade: float):
 	spin_rate = 0
 	max_whip = 0
 
-func integrate(world, pedal: float, steering: float, front_brake: bool, rear_brake: bool, manual: bool, pump: bool, flip: float):
+func integrate(world, pedal: float, steering: float, front_brake: bool, rear_brake: bool, manual: bool, pump: bool):
 	trick_time = maxf(0,trick_time-STEP)
 	var dir := Vector3.FORWARD.rotated(Vector3.UP,yaw)
 	var right := dir.cross(Vector3.UP)
@@ -181,6 +236,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 	var reach := axle*cos(pitch)
 	var rise := axle*sin(pitch)
 	var support := 0.0
+	var front_load := 0.0
 	var thrust := 0.0
 	var torque := 0.0
 	var rear_grade := 0.0
@@ -204,6 +260,8 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 			# testing the force of the landing at either wheel.
 			touchdown(atan(slope))
 			if crashed: return
+			dir = Vector3.FORWARD.rotated(Vector3.UP,yaw)
+			right = dir.cross(Vector3.UP)
 			was_grounded = true
 		var mismatch := absf(wrapf(pitch+spin-atan(slope),-PI,PI))
 		if struck and (normal_speed>8.2+travel[i]*14 or (normal_speed>4.8 and mismatch>0.96)):
@@ -222,35 +280,48 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		if excess>0:
 			force += 2700*excess+maxf(0,closing)*30
 		force = clampf(force/(1+slope*slope),0,220)
+		if i==0: front_load = force
 		support += force
 		thrust -= force*slope
 		torque += side*force*(reach+rise*slope)
 	on_ground = contact[0] or contact[1]
 	var drive := 0.0
 	var resistance := 0.0
+	pressure = pressure.move_toward(Vector2(float(front_brake),float(rear_brake)),STEP*9)
 	if on_ground:
+		held_at_launch = pedal
+		if contact[0] and contact[1] and absf(pitch)<0.35 and absf(lift)<1.8 and skid<0.2:
+			# Keep the last rideable spot before a lip or a long slide.
+			if safe_position.distance_to(position)>2 and maxf(absf(position.x),absf(position.z))<world.EXTENT-3:
+				safe_position = position
+				safe_yaw = yaw
 		spin = move_toward(spin,0,STEP*5)
 		whip = move_toward(whip,0,STEP*6)
 		air_time = 0
 		if contact[1] and not braking:
-			drive = 5.6*pedal
+			# Power-limited pedalling at speed, with a slight cadence pulse.
+			var effort := minf(1,7.5/maxf(absf(speed),0.01)) if speed*pedal>0 else 1.0
+			drive = 5.6*pedal*effort*(1+0.09*sin(2*crank))
 			if model.spec.get("assist",false) and pedal>0:
 				drive += 3.6*(1-smoothstep(5.5,25.0/3.6,speed))
-		if front_brake and contact[0]: resistance += 9.0
-		if rear_brake and contact[1]: resistance += 5.0
+		# Brake traction follows the load on each tyre. The rear unloads
+		# under deceleration and can lock after sustained brake input.
+		var load_ratio := clampf(front_load/maxf(support,0.1),0,1)
+		var load := minf(support,GRAVITY*1.35)
+		var lock := pressure.y*smoothstep(1.5,4.5,absf(speed)) if contact[1] else 0.0
+		skid = move_toward(skid,lock,STEP*(3.4 if lock>skid else 5.0))
+		resistance = load*(pressure.x*load_ratio*1.22+pressure.y*(1-load_ratio)*(0.98-skid*0.34))
 		# The centre of mass moves forward under braking and back on acceleration.
 		torque += axle*(drive*0.42-signf(speed)*resistance*0.61+weight*5.5)
 		var bank: float = (world.elevation(position+right*0.27)-world.elevation(position-right*0.27))/0.54
-		var requested := steering*clampf(speed*0.53,-1.6,2.2)
-		var grip := clampf(9.5+signf(steering)*bank*8-resistance*0.28,3,18)
-		var turn := clampf(requested,-grip/maxf(1,absf(speed)),grip/maxf(1,absf(speed)))
-		if not contact[0]: turn *= 0.32
-		yaw += turn*STEP
-		slip = move_toward(slip,(requested-turn)*absf(speed)*0.11,STEP*5)
-		lean = move_toward(lean,atan(turn*speed/GRAVITY),STEP*3.4)
+		var turn := corner(steering,bank,load_ratio)
+		dir = dir.rotated(Vector3.UP,turn*STEP)
+		right = dir.cross(Vector3.UP)
 	else:
 		air_time += STEP
-		tweak(steering,flip)
+		# Holding the pedal off a lip should not start a front flip.
+		if pedal!=held_at_launch: held_at_launch = 0
+		tweak(steering,0 if pedal==held_at_launch else -pedal)
 		lean = move_toward(lean,0,STEP)
 	var inertia := maxf(0.17,1.55*axle*axle)
 	balance = pulling and contact[1]
@@ -267,7 +338,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		var effort := GRAVITY*(body+correction-gravity)+drive_moment
 		torque = inertia*(effort*0.63/axle-pitch_rate*5.9)
 	elif not on_ground:
-		torque = inertia*(weight*3.2-0.7-pitch_rate*1.7)
+		torque = inertia*(-0.7-pitch_rate*1.7)
 	else:
 		if rear_brake and contact[1] and not contact[0]:
 			torque -= inertia*5.5
@@ -280,10 +351,15 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		return
 	var side_view := 2.45 if absf(spin)>0.12 and not on_ground else clampf(wheelie*2,0,1.7)
 	camera_side = move_toward(camera_side,side_view,STEP*5)
+	# Track the line of travel during a slide so the rider can see the
+	# rear step out and aim at the exit while countersteering.
+	var offset := atan2(slip,maxf(2,speed)) if on_ground and speed>0 else 0.0
+	drift_view = lerpf(drift_view,offset,STEP*9)
 	lift += STEP*(support-GRAVITY-(pump_load if on_ground else 0.0))
 	speed += STEP*(thrust+drive)
 	speed = move_toward(speed,0,STEP*(resistance+0.012*speed*speed+(0.48 if on_ground else 0.0)))
 	speed = clampf(speed,-4,16*model.factor)
+	if on_ground and absf(speed)<0.01: slip = 0
 	var next := position+(dir*speed+Vector3.UP*lift+right*slip)*STEP
 	var bound: float = world.EXTENT-1
 	if maxf(absf(next.x),absf(next.z))>bound:
@@ -295,21 +371,57 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		next.x = clampf(next.x,-bound,bound)
 		next.z = clampf(next.z,-bound,bound)
 	position = next
-	for hub in model.wheels:
-		hub.rotation.x -= speed*STEP/radius
-	if pedal!=0 and on_ground: crank += speed*STEP*1.3
+	for i in 2:
+		var drag := pressure.x*0.12 if i==0 else skid
+		if contact[i]:
+			rolling[i] = speed*(1-drag)
+		else:
+			rolling[i] = move_toward(rolling[i],0,STEP*(0.2+32*pressure[i]))
+		model.wheels[i].rotation.x -= rolling[i]*STEP/radius
+	if pedal!=0 and on_ground and not braking: crank += rolling.y*STEP*1.3
+
+func corner(steering: float, bank: float, front_share: float) -> float:
+	# Bicycle steering geometry at low speeds, limited by lateral grip
+	# at speed. Trail braking loads the front, a skid rotates the rear out.
+	var trail := pressure.x*front_share
+	steer_angle = move_toward(steer_angle,steering*(0.54+0.18*trail),STEP*3.8)
+	var request := speed*tan(steer_angle)/(2*axle)
+	var grip := clampf(9.5+signf(steer_angle)*bank*8,3,18)
+	var limit := minf(2.45,grip/maxf(1,absf(speed)))
+	var turn := clampf(request,-limit,limit)*(1+0.32*trail+0.58*skid)
+	if not contact[0]: turn *= 0.32
+	yaw += turn*STEP
+	# Resolve the existing velocity in the new frame before applying
+	# tyre friction. This carries momentum outward instead of snapping
+	# the travel direction to the bars.
+	var velocity := Vector2(speed,slip).rotated(turn*STEP)
+	var lateral := grip*(1.14+0.35*trail-0.20*skid)
+	speed = velocity.x
+	slip = move_toward(velocity.y,0,STEP*lateral)
+	slip = clampf(slip,-absf(speed)*0.75,absf(speed)*0.75)
+	lean = move_toward(lean,atan(clampf(turn*speed,-lateral,lateral)/GRAVITY),STEP*3.4)
+	return turn
 
 func update_pose(world):
+	dust.emitting = not crashed and contact[1] and skid>0.48 and absf(speed)>2
+	if dust.emitting:
+		var hub := position+Vector3.BACK.rotated(Vector3.UP,yaw)*axle
+		hub.y = world.elevation(hub)+0.035
+		dust.global_transform = Transform3D(Basis(Vector3.UP,yaw),hub)
+	if crashed:
+		wipeout.draw(self,world)
+		return
 	# Physics follows the sprung frame. Render hubs at their contact heights.
 	rotation = Vector3(pitch+atan2(compression.x-compression.y,2*axle),yaw,lean)
-	var fall := smoothstep(0,0.72,fall_time)
 	var pivot := Vector3.UP*0.52*model.factor
-	var twist := Basis(Vector3.RIGHT,spin)*Basis(Vector3.UP,whip)*Basis(Vector3.BACK,fall*1.45+whip*0.43)
+	var twist := Basis(Vector3.RIGHT,spin)*Basis(Vector3.UP,whip)*Basis(Vector3.BACK,whip*0.43)
 	model.basis = twist.scaled(Vector3.ONE*model.factor)
-	model.position = pivot-twist*pivot+Vector3.UP*((compression.x+compression.y)*0.5-radius*fall*0.64)
+	model.position = pivot-twist*pivot+Vector3.UP*((compression.x+compression.y)*0.5)
+	# A tilted wheel's vertical radius is shorter. Keep tyres on the trail.
+	model.position -= basis.inverse()*Vector3.UP*(radius*(1-cos(lean)))
 	var pull := lift_effort*0.66 if on_ground else 0.0
-	model.pose(compression.x,compression.y,crank,fall,clampf(weight+pull,-1,1),crouch)
-	var behind := Vector3.BACK.rotated(Vector3.UP,yaw)
+	model.pose(compression.x,compression.y,crank,0,clampf(weight+pull,-1,1),crouch)
+	var behind := Vector3.BACK.rotated(Vector3.UP,yaw-drift_view)
 	var target := position+Vector3.UP*0.72-behind*1.3
 	var cam := position+(behind*3.85+Vector3.UP*2.05)*lerpf(0.66,1,model.factor)
 	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw)*camera_side*model.factor

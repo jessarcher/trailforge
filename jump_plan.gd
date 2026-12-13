@@ -1,11 +1,21 @@
 extends RefCounted
 
 # Width, length and height in metres. Positive local Z is the ride direction.
-const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm", "Landing", "Step-up", "Bomb hole"]
+const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm", "Landing", "Step-up", "Bomb hole",
+	"Double", "Triple", "Step-down", "Drop",
+	"Pump straight", "Rhythm line", "Whoops", "Camelback",
+	"Left hip", "Right hip", "Left shark fin", "Right shark fin",
+	"Spine", "Dirt quarter", "Volcano", "Halfpipe"]
+const BASIC_COUNT = 8
+const GROUPS = ["JUMPS & DROPS","PUMP TRACK","DIRECTIONAL","DIRT PARK"]
 const HOLE = 7
 const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5),
 	Vector3(2.8,1.1,PI*1.6),Vector3(2.8,1.1,PI*1.6),
-	Vector3(2.3,0.92,4.6),Vector3(2.4,1.18,7.8),Vector3(2.8,0.72,5.2)]
+	Vector3(2.3,0.92,4.6),Vector3(2.4,1.18,7.8),Vector3(2.8,0.72,5.2),
+	Vector3(2.4,0.92,9),Vector3(2.6,1.1,12),Vector3(2.6,1.4,10),Vector3(2.6,1.2,7),
+	Vector3(2,0.45,12),Vector3(2.2,0.8,14),Vector3(2,0.24,10),Vector3(2.5,0.87,7),
+	Vector3(4,1,6),Vector3(4,1,6),Vector3(3.5,1.25,5),Vector3(3.5,1.25,5),
+	Vector3(2.8,1.05,5),Vector3(3.5,1.6,5.5),Vector3(5,1.1,5),Vector3(4.5,1.3,9)]
 var turn := 0.0
 var bend_radius := 0.0
 var scale_factor: float
@@ -25,8 +35,10 @@ var valid := true
 var overlaps := false
 var merge := false
 var bias := 0.0
+var lip := 1.0
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0):
+	lip = clampf(steepness,0.6,2.2)
 	bias = skew
 	merge = blend_join
 	kind = choice
@@ -99,7 +111,15 @@ func surface(base: float, d: Vector3) -> float:
 	var blend := (1-smoothstep(0.42,1.0,u))*smoothstep(0.0,0.25,minf(t,1-t))
 	return lerpf(base,grade_height+d.z*0.072,blend)+profile(uv.x,t)
 
-func profile(u: float, t: float) -> float:
+# Bend only the uphill face, keeping the lip location and height fixed.
+func face(fraction: float) -> float:
+	var x := clampf(fraction,0,1)
+	return pow(x,lip) if lip!=1.0 else x
+
+func mound(t: float, start: float, crest: float, end: float) -> float:
+	return smoothstep(0,1,face((t-start)/(crest-start)))*(1-smoothstep(crest,end,t))
+
+func profile(u: float,t: float) -> float:
 	# Monotonic remap moves the crest without breaking the end tangents.
 	t -= bias*t*(1-t)
 	if turn!=0:
@@ -109,18 +129,50 @@ func profile(u: float, t: float) -> float:
 		return size.y*bank*smoothstep(0,0.32,minf(t,1-t))
 	var shape := 0.0
 	match kind:
-		0: shape = pow(sin(PI*t),2)
+		0: shape = pow(sin(PI*(face(t*2)*0.5 if t<0.5 else t)),2)
 		1:
 			# A rising takeoff with a rounded lip and eased back slope.
-			var ramp := clampf(t/0.76,0,1)
+			var ramp := face(t/0.76)
 			shape = smoothstep(0,1,ramp*ramp)*(1-smoothstep(0.76,1.0,t))
-		2: shape = smoothstep(0,0.36,minf(t,1-t))
+		2: shape = smoothstep(0,1,face(t/0.36))*(1-smoothstep(0.64,1,t))
 		5: shape = smoothstep(0,0.23,t)*(1-smoothstep(0.23,1,t))
 		6:
-			var takeoff := smoothstep(0,0.32,t*t/0.32)*(1-smoothstep(0.32,0.44,t))
+			var takeoff := smoothstep(0,1,pow(face(t/0.32),2))*(1-smoothstep(0.32,0.44,t))
 			var landing := smoothstep(0.46,0.59,t)*(1-smoothstep(0.59,1,t))
 			shape = 0.62*takeoff+landing
 		HOLE: shape = -pow(sin(PI*t),2)
+		8,9,10:
+			var triple := kind==9
+			var down := kind==10
+			var takeoff := mound(t,0,0.26,0.37)
+			var landing := smoothstep(0.61,0.72,t)*(1-smoothstep(0.72,1,t))
+			shape = takeoff+landing*(0.52 if down else 1.0)
+			if triple: shape += 0.66*mound(t,0.37,0.49,0.61)
+		11:
+			shape = smoothstep(0,1,face(t/0.55))*(1-smoothstep(0.76,0.82,t))
+		12,13,14:
+			var waves := 5 if kind==14 else 3
+			var phase := t*waves
+			shape = mound(fposmod(phase,1),0,0.5,1)
+			if kind==13: shape *= 0.48+0.26*floor(phase)
+		15:
+			shape = mound(t,0,0.29,0.5)+mound(t,0.5,0.71,1)+0.44*pow(sin(PI*t),8)
+		16,17:
+			# Offset the landing across the trail and turn the crest diagonally.
+			var across := u*(-1 if kind==16 else 1)
+			var line := smoothstep(0.29,0.76,t)*0.5-0.21
+			shape = mound(t,0,0.47+0.17*across,1)*(1-smoothstep(0.29,0.79,absf(across-line)))
+		18,19:
+			var across := u*(-1 if kind==18 else 1)
+			shape = mound(t,0,0.69+across*0.12,1)*smoothstep(-0.94,0.54,across)
+		20: shape = smoothstep(0,1,pow(face(2*minf(t,1-t)),2))
+		21: shape = smoothstep(0,1,pow(face(t/0.74),2.6))*(1-smoothstep(0.81,1,t))
+		22:
+			var radial := Vector2(u,2*t-1).length()
+			shape = smoothstep(0,1,face((1-radial)/0.79))
+		23:
+			var wall := 1-2*minf(t,1-t)
+			shape = smoothstep(0,1,pow(face(wall/0.77),2))*(1-smoothstep(0.80,1,wall))
 	return size.y*shape*(1-smoothstep(0.42,1.0,absf(u)))
 
 func contains(point: Vector3) -> bool:
@@ -176,9 +228,10 @@ func draw(world, mesh: ImmediateMesh, minimal := false):
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for line in range(-4,5,4 if minimal else 1):
-		for j in 30:
-			mesh.surface_add_vertex(wire_point(world,line/4.0,j/30.0))
-			mesh.surface_add_vertex(wire_point(world,line/4.0,(j+1)/30.0))
+		var segments := 80 if kind>=BASIC_COUNT else 30
+		for j in segments:
+			mesh.surface_add_vertex(wire_point(world,line/4.0,float(j)/segments))
+			mesh.surface_add_vertex(wire_point(world,line/4.0,float(j+1)/segments))
 	for row in range(0,11,10 if minimal else 1):
 		for j in 12:
 			mesh.surface_add_vertex(wire_point(world,j/6.0-1,row/10.0))

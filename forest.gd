@@ -390,7 +390,7 @@ func _input(event):
 		if controls.pressed(event,"Design") and bike.on_ground:
 			stop_ride()
 			return
-		if event is InputEventMouseMotion:
+		if event is InputEventMouseMotion and bike.on_ground:
 			bike.weight_target = clampf(bike.weight_target+event.relative.y*0.008,-1,1)
 		if controls.pressed(event,"Jump"): bike.hop()
 		return
@@ -447,27 +447,29 @@ func _process(dt):
 		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
 		var steer := int(controls.held("Left"))-int(controls.held("Right"))
 		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
-			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"),
-			float(Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_UP)))
+			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
 		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
+		elif bike.skid>0.55: state = "DRIFT" if absf(bike.slip)>0.4 else "SKID"
 		elif bike.crouch>0.5: state = "PUMP"
 		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(absf(bike.speed)*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
 		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if not bike.on_ground:
-			hints.text = "↑  Front flip     ↓  Backflip     %s / %s  Whip     Release to straighten before landing" % [controls.label("Left"),controls.label("Right")]
+			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Whip     Release to straighten" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
+			if bike.held_at_launch!=0: hints.text += "    •    Release pedal first"
 			hud.text = "AIR    /    %.2f s     •     %d° rotation    •    %d° sideways" % [bike.air_time,roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
 		elif bike.trick_time>0:
 			hud.text += "     •     "+bike.trick
 		elif bike.balance:
 			hud.text += "     •     %d° lift" % roundi(rad_to_deg(bike.wheelie))
 		else:
-			hints.text += "     In air   ↑ / ↓ Flip   •   Steer to whip"
+			hints.text += "     Hold rear brake + steer to drift"
 		if bike.crashed:
-			hints.text = bike.reason+"!   Getting back on your feet…"
-			if bike.fall_time>=1.35: stop_ride()
+			hud.text = "WIPEOUT    /    "+bike.reason
+			hints.text = "Getting back on the bike…"
+			if bike.fall_time>=2.1: bike.recover(self)
 		return
 	if not controls.held("Design"):
 		wait_release = false
@@ -555,7 +557,7 @@ func resize_preview(_value):
 func preview(choice: int, angle: float):
 	heading = angle
 	drone.snap_anchor()
-	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0)
+	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0)
 	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire,true)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
@@ -615,6 +617,12 @@ func place_design():
 func menu_input(event):
 	var delta := 0
 	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
+		if event.keycode==KEY_9:
+			drone.toggle_more()
+			return
+		if drone.more.visible:
+			if event.keycode==KEY_ESCAPE: drone.more.hide()
+			return
 		match event.keycode:
 			KEY_ESCAPE, KEY_X:
 				clear_design()

@@ -2,6 +2,8 @@ extends CanvasLayer
 
 const Plan = preload("res://jump_plan.gd")
 var camera := Camera3D.new()
+var more := PanelContainer.new()
+var browse := Button.new()
 var panel := PanelContainer.new()
 var info := Label.new()
 var place := Button.new()
@@ -38,7 +40,7 @@ func setup(world):
 	card(panel)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
-	stack.add_theme_constant_override("separation",7)
+	stack.add_theme_constant_override("separation",2)
 	var title := Label.new()
 	title.text = "TRAIL DESIGN    /    FREE CAM"
 	title.modulate = Color("ffda91")
@@ -47,22 +49,27 @@ func setup(world):
 	var grid := GridContainer.new()
 	grid.columns = 2
 	stack.add_child(grid)
-	for i in Plan.NAMES.size():
+	for i in Plan.BASIC_COUNT:
 		var b := Button.new()
 		b.text = "%d   %s" % [i+1,Plan.NAMES[i]]
-		b.custom_minimum_size = Vector2(130,34)
+		b.custom_minimum_size = Vector2(130,30)
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		grid.add_child(b)
 		choices.append(b)
-		b.pressed.connect(func(): game.preview(i,game.heading))
-	for i in 5:
+		b.pressed.connect(select_design.bind(i))
+	browse.text = "9    More…"
+	browse.focus_mode = Control.FOCUS_NONE
+	browse.pressed.connect(toggle_more)
+	stack.add_child(browse)
+	setup_more()
+	for i in 6:
 		var label := Label.new()
 		captions.append(label)
 		stack.add_child(label)
 		var slider: HSlider = game.size_slider if i==0 else HSlider.new()
-		slider.min_value = [45,60,40,60,-85][i]
-		slider.max_value = [800,200,220,200,85][i]
+		slider.min_value = [45,60,40,60,-85,60][i]
+		slider.max_value = [800,200,220,200,85,220][i]
 		slider.value = 0 if i==4 else 100
 		slider.scrollable = false
 		slider.focus_mode = Control.FOCUS_NONE
@@ -121,6 +128,46 @@ func setup(world):
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_theme_font_size_override("font_size",16)
 
+func setup_more():
+	add_child(more)
+	more.position = Vector2(330,16)
+	card(more)
+	var sections := VBoxContainer.new()
+	sections.add_theme_constant_override("separation",9)
+	more.add_child(sections)
+	for group in Plan.GROUPS.size():
+		var heading := Label.new()
+		heading.text = Plan.GROUPS[group]
+		heading.modulate = Color("ffda91")
+		sections.add_child(heading)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		sections.add_child(grid)
+		for j in 4:
+			var i := Plan.BASIC_COUNT+4*group+j
+			var b := Button.new()
+			b.text = Plan.NAMES[i]
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(172,36)
+			b.toggle_mode = true
+			b.pressed.connect(select_design.bind(i))
+			choices.append(b)
+			grid.add_child(b)
+	var back := Button.new()
+	back.text = "Back    [Esc]"
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(more.hide)
+	sections.add_child(back)
+	more.hide()
+
+func select_design(index: int):
+	more.hide()
+	game.preview(index,game.heading)
+
+func toggle_more():
+	release_pointer()
+	more.visible = not more.visible
+
 func adjust(item: String):
 	if item=="Reset shape":
 		for i in knobs.size(): knobs[i].set_value_no_signal(0 if i==4 else 100)
@@ -146,7 +193,10 @@ func refresh(plan: Plan):
 	for i in choices.size():
 		choices[i].set_pressed_no_signal(i==plan.kind)
 		choices[i].modulate = Color("ffda91") if i==plan.kind else Color.WHITE
-	var labels := ["Scale","Width","Depth" if plan.kind==Plan.HOLE else "Height","Length","Crest position" if plan.kind!=Plan.HOLE else "Dip position"]
+	var labels := ["Scale","Width","Depth" if plan.kind==Plan.HOLE else "Height","Length","Crest position" if plan.kind!=Plan.HOLE else "Dip position","Lip steepness"]
+	browse.text = "9    More…   /   "+Plan.NAMES[plan.kind] if plan.kind>=Plan.BASIC_COUNT else "9    More…"
+	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE]
+	captions[5].visible = knobs[5].visible
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
 	game.merge_button.visible = plan.overlaps and plan.kind!=Plan.HOLE
@@ -210,6 +260,7 @@ func release_pointer():
 	dragging = 0
 
 func pointer(event):
+	if more.visible: return
 	if event is InputEventMouseButton:
 		if not event.pressed:
 			if event.button_index==dragging: release_pointer()
@@ -249,6 +300,7 @@ func move_outline(point: Vector3):
 	if old!=game.anchor: game.preview(game.plan.kind,game.heading)
 
 func close():
+	more.hide()
 	if not visible: return
 	lattice.clear_surfaces()
 	ghost.clear_surfaces()
@@ -292,10 +344,11 @@ func draw_surface(plan: Plan):
 	ghost.clear_surfaces()
 	ghost.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var last := PackedVector3Array()
-	for row in 31:
+	var segments := 80 if plan.kind>=Plan.BASIC_COUNT else 30
+	for row in range(segments+1):
 		var strip := PackedVector3Array()
 		for col in 17:
-			strip.append(plan.wire_point(game,col/8.0-1,row/30.0))
+			strip.append(plan.wire_point(game,col/8.0-1,float(row)/segments))
 			if row==0 or col==0: continue
 			for v in [last[col-1],last[col],strip[col],strip[col],strip[col-1],last[col-1]]:
 				var h: float = (v.y-game.elevation(v,game.original))/plan.size.y
