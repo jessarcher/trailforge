@@ -20,3 +20,32 @@ jobs:
           name: Trailforge-Windows
           path: build/Trailforge.exe
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: trailforge-windows-release
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Trailforge-Windows
+          path: build
+      - name: Publish the current Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this release."
+            exit 0
+          fi
+          zip -j Trailforge-Windows.zip build/Trailforge.exe
+          unzip -t Trailforge-Windows.zip
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" Trailforge-Windows.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Trailforge · Windows build $GITHUB_RUN_NUMBER" \
+            --notes "Extract the ZIP and open Trailforge.exe on Windows x64. This prototype is unsigned. Godot license https://godotengine.org/license/"
