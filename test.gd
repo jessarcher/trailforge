@@ -62,8 +62,11 @@ func run():
 	var controls := check_controls(game)
 	print("Movement, radius, pause and FOV: ",controls)
 	ok = ok and controls
+	var extras := check_extras(game)
+	print("Bobbing, hidden menu and unlimited shovel: ",extras)
+	ok = ok and extras
 	game.sound.stop()
-	await process_frame
+	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
 
 func key(game, code):
@@ -225,3 +228,58 @@ func check_controls(game) -> bool:
 	menu.back()
 	menu.resume_button.pressed.emit()
 	return ok and not paused and not menu.visible and game.can_process()
+
+func check_extras(game) -> bool:
+	var menu = game.pause_menu
+	var old: float = menu.bob.value
+	menu.bob.value = 100
+	game.bob_phase = 0
+	var peak: float = game.step_bob(0.25,0.45,4.0)
+	if not is_equal_approx(peak,0.055): return false
+	menu.bob.value = 50
+	game.bob_phase = 0
+	if not is_equal_approx(game.step_bob(0.25,0.45,4.0),peak/2): return false
+	if game.step_bob(0.25,0,4.0)!=0: return false
+	menu.bob.value = 0
+	if game.step_bob(0.25,0.45,4.0)!=0: return false
+	menu.bob.value = old
+	menu.open()
+	var secret = menu.secret_button
+	if secret.modulate.a!=0 or menu.god_mode: return false
+	secret.mouse_entered.emit()
+	if secret.modulate.a!=1: return false
+	secret.mouse_exited.emit()
+	if secret.modulate.a!=0: return false
+	secret.mouse_entered.emit()
+	secret.pressed.emit()
+	menu.answer.text_submitted.emit("wrong")
+	if menu.god_mode or not menu.puzzle.visible: return false
+	menu.close_puzzle()
+	menu.set_god_mode(true)
+	menu.resume()
+	game.heights = game.original.duplicate()
+	game.spare_soil = 0
+	game.loose.clear()
+	game.scoops.clear()
+	game.radius = 1.0
+	var point := Vector3.ZERO
+	for i in 5:
+		if not game.stroke(Vector3(-12,0,0),-1): return false
+		if not game.stroke(Vector3(12,0,0),1): return false
+	if not game.scoops.is_empty() or not game.pile.visible: return false
+	for kind in 3:
+		game.heights = game.original.duplicate()
+		game.plan = game.JumpPlan.new(game,point,0.3,kind,3.0)
+		if not game.stroke(point,1): return false
+		if absf(game.plan.remaining(game.heights))>0.00001: return false
+		if game.stroke(point,1) or not game.smooth_jump(point): return false
+		game.clear_design()
+	menu.open()
+	secret.mouse_exited.emit()
+	if secret.modulate.a!=1: return false
+	secret.pressed.emit()
+	menu.resume()
+	if menu.god_mode or game.pile.visible or game.stroke(point,1): return false
+	for i in 3:
+		if not game.stroke(point,-1): return false
+	return not game.stroke(point,-1)

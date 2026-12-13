@@ -17,6 +17,8 @@ var feet := 0.0
 var vertical_speed := 0.0
 var grounded := true
 var view_height := 1.65
+var bob_phase := 0.0
+var bob_amplitude := 0.0
 var size_slider := HSlider.new()
 var controls := pause_menu.controls
 var sound := preload("res://soil_audio.gd").new()
@@ -109,6 +111,7 @@ func _ready():
 	setup_guide()
 	add_child(pause_menu)
 	pause_menu.setup(eye,shovel)
+	pause_menu.god_mode_changed.connect(update_pile.unbind(1))
 	feet = elevation(eye.position)
 	eye.position.y = feet+view_height
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -177,13 +180,13 @@ func elevation(p: Vector3, field: PackedFloat32Array = heights) -> float:
 	return field[i+N+1]*(a+b-1)+field[i+1]*(1-b)+field[i+N]*(1-a)
 
 func update_pile():
-	pile.visible = not scoops.is_empty()
+	pile.visible = pause_menu.god_mode or not scoops.is_empty()
 	if pile.visible:
-		var fill := float(scoops.size())/SCOOP_LIMIT
+		var fill := 1.0 if pause_menu.god_mode else float(scoops.size())/SCOOP_LIMIT
 		pile.scale = Vector3(0.11+0.11*fill,0.07+0.05*fill,0.025+0.17*fill)
 
 func stroke(p: Vector3, mode: int) -> bool:
-	if (mode==-1 and scoops.size()>=SCOOP_LIMIT) or (mode==1 and scoops.is_empty()):
+	if not pause_menu.god_mode and ((mode==-1 and scoops.size()>=SCOOP_LIMIT) or (mode==1 and scoops.is_empty())):
 		return false
 	var guided: bool = mode==1 and plan!=null and plan.contains(p)
 	if guided and plan.remaining(heights)<=spare_soil+0.00001:
@@ -203,10 +206,14 @@ func stroke(p: Vector3, mode: int) -> bool:
 	remember()
 	var before: PackedFloat32Array = history.back()[0]
 	# Preserve each scoop's actual volume even if the brush changes.
-	if mode==-1:
+	# The unlimited shovel leaves the normal inventory intact, including on undo.
+	if mode==-1 and not pause_menu.god_mode:
 		scoops.append(volume)
 	elif mode==1:
-		volume = scoops.pop_back()
+		if not pause_menu.god_mode:
+			volume = scoops.pop_back()
+		elif guided:
+			volume = plan.remaining(heights)-spare_soil
 		if guided:
 			# Spread the load across the footprint so a tall pile cannot
 			# block the player's view before the jump can be packed.
@@ -302,7 +309,10 @@ func _process(dt):
 	shovel.rotation.x = 1.16+0.45*sin(PI*cooldown/0.25)
 	marker.clear_surfaces()
 	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
-	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m    /    %s" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius,stance]
+	var load_text := "%d/%d%s" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else ""]
+	if pause_menu.god_mode:
+		load_text = "∞   GOD MODE"
+	hud.text = "TRAILFORGE    /    Shovel %s    /    Radius %.2f m    /    %s" % [load_text,radius,stance]
 	hud.text += "\n%s  Jump     %s  Crouch     %s  Sprint     Esc  Pause" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint")]
 	hud.text += "\n%s  Dig     %s  Deposit     Hold %s  Designs     %s  Smooth     %s  Undo" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Smooth"),controls.label("Undo")]
 	var hit := false
@@ -505,6 +515,7 @@ func design_action(p: Vector3, dt: float):
 func move_player(dt: float, crouch: bool):
 	var direction := Vector3(int(controls.held("Right"))-int(controls.held("Left")),0,int(controls.held("Back"))-int(controls.held("Forward")))
 	var speed := 2.0 if crouch else (7.5 if controls.active("Sprint") else 4.0)
+	var previous := eye.position
 	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
 	eye.position.x = clampf(eye.position.x,-15,15)
 	eye.position.z = clampf(eye.position.z,-15,15)
@@ -519,4 +530,17 @@ func move_player(dt: float, crouch: bool):
 			feet = floor_y
 			vertical_speed = 0
 	view_height = move_toward(view_height,1.0 if crouch else 1.65,dt*4.5)
-	eye.position.y = feet+view_height
+	var distance := Vector2(eye.position.x-previous.x,eye.position.z-previous.z).length()
+	eye.position.y = feet+view_height+step_bob(dt,distance,speed)
+
+func step_bob(dt: float, distance: float, speed: float) -> float:
+	if pause_menu.bob.value==0:
+		bob_amplitude = 0
+		return 0
+	var walking := grounded and distance>0.00001
+	if walking:
+		var stride := 1.2 if speed<4 else (2.2 if speed>4 else 1.8)
+		bob_phase = fmod(bob_phase+TAU*distance/stride,TAU)
+	var peak := 0.025 if speed<4 else (0.085 if speed>4 else 0.055)
+	bob_amplitude = move_toward(bob_amplitude,peak if walking else 0.0,dt*0.5)
+	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0

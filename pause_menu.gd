@@ -1,5 +1,15 @@
 extends CanvasLayer
 
+signal god_mode_changed(enabled: bool)
+
+var bob := HSlider.new()
+var bob_label := Label.new()
+var god_mode := false
+var secret_button: Button
+var puzzle := VBoxContainer.new()
+var answer := LineEdit.new()
+var hint := Label.new()
+
 const SETTINGS = "user://view.cfg"
 var save_enabled := true
 var controls := preload("res://controls.gd").new()
@@ -46,6 +56,7 @@ func setup(eye: Camera3D, shovel: Node3D):
 	resume_button = button(main,"Resume",resume)
 	button(main,"Settings",open_settings)
 	button(main,"Quit game",func(): get_tree().quit())
+	setup_puzzle(panel)
 	settings.add_child(readout)
 	slider.min_value = 60
 	slider.max_value = 100
@@ -59,6 +70,14 @@ func setup(eye: Camera3D, shovel: Node3D):
 	slider.value = config.get_value("view","fov",75)
 	set_fov(slider.value)
 	button(settings,"Reset to 75°",func(): slider.value = 75)
+	settings.add_child(bob_label)
+	bob.max_value = 100
+	bob.step = 1
+	bob.custom_minimum_size.y = 32
+	settings.add_child(bob)
+	bob.value_changed.connect(set_bob_label)
+	bob.value = config.get_value("view","bob",35)
+	set_bob_label(bob.value)
 	settings.add_child(volume_label)
 	volume.min_value = 0
 	volume.max_value = 100
@@ -117,6 +136,7 @@ func save_settings():
 	if not save_enabled: return
 	var config := ConfigFile.new()
 	config.set_value("view","fov",slider.value)
+	config.set_value("view","bob",bob.value)
 	config.set_value("audio","volume",volume.value)
 	controls.store(config)
 	config.save(SETTINGS)
@@ -145,9 +165,76 @@ func _input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if controls.visible:
+		if puzzle.visible:
+			close_puzzle()
+		elif controls.visible:
 			close_controls()
 		elif settings.visible:
 			back()
 		else:
 			resume()
+
+func set_bob_label(value: float):
+	bob_label.text = "View bobbing     Off" if value==0 else "View bobbing     %d%%" % value
+
+func setup_puzzle(panel: PanelContainer):
+	secret_button = button(main,"A hidden trail…",open_puzzle)
+	secret_button.mouse_entered.connect(reveal.bind(true))
+	secret_button.mouse_exited.connect(reveal.bind(false))
+	reveal(false)
+	panel.add_child(puzzle)
+	puzzle.custom_minimum_size.x = 360
+	puzzle.add_theme_constant_override("separation",16)
+	var title := Label.new()
+	title.text = "THE HIDDEN TRAIL"
+	title.add_theme_font_size_override("font_size",24)
+	title.modulate = Color("ffd781")
+	puzzle.add_child(title)
+	puzzle.add_child(hint)
+	answer.placeholder_text = "Enter the trail code"
+	answer.custom_minimum_size.y = 44
+	answer.text_submitted.connect(check_answer)
+	puzzle.add_child(answer)
+	button(puzzle,"Unlock",func(): check_answer(answer.text))
+	button(puzzle,"Back",close_puzzle)
+	puzzle.hide()
+
+func reveal(hovered: bool):
+	secret_button.modulate.a = 1.0 if god_mode or hovered else 0.0
+	secret_button.focus_mode = Control.FOCUS_ALL if god_mode else Control.FOCUS_NONE
+
+func open_puzzle():
+	if god_mode:
+		set_god_mode(false)
+		return
+	main.hide()
+	hint.text = "You found a secret! What's the code?"
+	puzzle.show()
+	answer.grab_focus()
+
+func close_puzzle():
+	answer.clear()
+	puzzle.hide()
+	main.show()
+	resume_button.grab_focus()
+
+func check_answer(guess: String):
+	# Hey trail detective! This hidden puzzle is here for you to solve.
+	# Number the alphabet from A = 1 to Z = 26. Read the trail markers.
+	var markers := [7,18,1,16,5,19,18,20,1,19,20,25]
+	var phrase := ""
+	for marker in markers:
+		phrase += String.chr(96+marker)
+	if guess!=phrase:
+		hint.text = "Try again. Look for the trail markers."
+		answer.select_all()
+		answer.grab_focus()
+		return
+	set_god_mode(true)
+	close_puzzle()
+
+func set_god_mode(enabled: bool):
+	god_mode = enabled
+	secret_button.text = "Disable god mode" if enabled else "A hidden trail…"
+	reveal(false)
+	god_mode_changed.emit(enabled)
