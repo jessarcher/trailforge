@@ -5,8 +5,6 @@ const NAMES = ["Roller", "Kicker", "Tabletop"]
 const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5)]
 var scale_factor: float
 var grade_height: float
-var weights := PackedFloat32Array()
-var weight_total := 0.0
 const PASSES = 8
 var kind: int
 var center: Vector3
@@ -15,7 +13,7 @@ var side: Vector3
 var size: Vector3
 var cells := PackedInt32Array()
 var target := PackedFloat32Array()
-var shoulders := PackedInt32Array()
+var footprint := {}
 var required := 0.0
 var area: float
 var valid := true
@@ -29,7 +27,7 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
 	side = forward.cross(Vector3.UP)
 	area = world.STEP*world.STEP
-	var margin := size.z*0.5+size.x*0.5+0.5
+	var margin := size.z*0.5+size.x*0.5
 	var extent := int(ceil(margin/world.STEP))
 	var cx: int = roundi(center.x/world.STEP)+world.HALF
 	var cz: int = roundi(center.z/world.STEP)+world.HALF
@@ -38,18 +36,13 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			var d := Vector3((x-world.HALF)*world.STEP,0,(z-world.HALF)*world.STEP)-center
 			var across := absf(d.dot(side))
 			var along := d.dot(forward)
-			if absf(along)>size.z*0.5 or across>size.x*0.5+0.5:
+			if absf(along)>size.z*0.5 or across>size.x*0.5:
 				continue
 			if x<=0 or z<=0 or x>=world.N-1 or z>=world.N-1:
 				valid = false
 				continue
 			var i: int = z*world.N+x
-			if across>size.x*0.5:
-				var w := pow(sin(PI*(across-size.x*0.5)/0.5),2)*pow(cos(PI*along/size.z),2)
-				weights.append(w)
-				weight_total += w
-				shoulders.append(i)
-				continue
+			footprint[i] = true
 			cells.append(i)
 			var h := surface(world.original[i],d)
 			target.append(h)
@@ -84,15 +77,16 @@ func remaining(heights: PackedFloat32Array) -> float:
 		delta += target[j]-heights[cells[j]]
 	return delta*area
 
-# Each pass transfers an equal fraction of the remaining deformation.
-# Surplus soil rolls onto the shoulders instead of disappearing.
-func shape(heights: PackedFloat32Array, passes_left: int):
-	var surplus := -remaining(heights)/area
+# Only the designed surface moves. Return the signed volume freed by
+# this pass so extra soil never forms ridges around the footprint.
+func shape(heights: PackedFloat32Array, passes_left: int) -> float:
+	var released := 0.0
 	for j in cells.size():
 		var i := cells[j]
-		heights[i] += (target[j]-heights[i])/passes_left
-	for j in shoulders.size():
-		heights[shoulders[j]] += surplus*weights[j]/(weight_total*passes_left)
+		var before := heights[i]
+		heights[i] = target[j] if passes_left==1 else lerpf(before,target[j],1.0/passes_left)
+		released += before-heights[i]
+	return released*area
 
 func wire_point(world, u: float, t: float) -> Vector3:
 	var p := center + side*u*size.x*0.5 + forward*(t-0.5)*size.z

@@ -7,6 +7,8 @@ var main := VBoxContainer.new()
 var settings := VBoxContainer.new()
 var slider := HSlider.new()
 var readout := Label.new()
+var volume := HSlider.new()
+var volume_label := Label.new()
 var resume_button: Button
 var camera: Camera3D
 var tool_node: Node3D
@@ -57,6 +59,15 @@ func setup(eye: Camera3D, shovel: Node3D):
 	slider.value = config.get_value("view","fov",75)
 	set_fov(slider.value)
 	button(settings,"Reset to 75°",func(): slider.value = 75)
+	settings.add_child(volume_label)
+	volume.min_value = 0
+	volume.max_value = 100
+	volume.step = 1
+	volume.custom_minimum_size.y = 32
+	settings.add_child(volume)
+	volume.value_changed.connect(set_volume)
+	volume.value = config.get_value("audio","volume",100)
+	set_volume(volume.value)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
 	controls.hide()
@@ -73,6 +84,11 @@ func button(page, caption, action) -> Button:
 	b.pressed.connect(action)
 	page.add_child(b)
 	return b
+
+func set_volume(value: float):
+	volume_label.text = "Master volume     %d%%" % value
+	AudioServer.set_bus_mute(0,value==0)
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(value/100,0.0001)))
 
 func set_fov(value: float):
 	camera.fov = value
@@ -101,6 +117,7 @@ func save_settings():
 	if not save_enabled: return
 	var config := ConfigFile.new()
 	config.set_value("view","fov",slider.value)
+	config.set_value("audio","volume",volume.value)
 	controls.store(config)
 	config.save(SETTINGS)
 

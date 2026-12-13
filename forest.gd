@@ -25,6 +25,10 @@ var scoops: Array[float] = []
 var pile := MeshInstance3D.new()
 var cooldown := 0.0
 var history := []
+var spare_soil := 0.0
+# Each loose cell keeps its deposit origins so a wide starting scoop can
+# be collected without flattening adjacent jumps or unrelated piles.
+var loose := {}
 const JumpPlan = preload("res://jump_plan.gd")
 var plan: JumpPlan
 var wire := ImmediateMesh.new()
@@ -181,6 +185,9 @@ func update_pile():
 func stroke(p: Vector3, mode: int) -> bool:
 	if (mode==-1 and scoops.size()>=SCOOP_LIMIT) or (mode==1 and scoops.is_empty()):
 		return false
+	var guided: bool = mode==1 and plan!=null and plan.contains(p)
+	if guided and plan.remaining(heights)<=spare_soil+0.00001:
+		return false
 	var points := {}
 	var total := 0.0
 	for z in range(maxi(1,HALF+floori((p.z-radius)/STEP)),mini(N-1,HALF+ceili((p.z+radius)/STEP)+1)):
@@ -200,7 +207,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 		scoops.append(volume)
 	elif mode==1:
 		volume = scoops.pop_back()
-		if plan and plan.contains(p):
+		if guided:
 			# Spread the load across the footprint so a tall pile cannot
 			# block the player's view before the jump can be packed.
 			points.clear()
@@ -222,6 +229,14 @@ func stroke(p: Vector3, mode: int) -> bool:
 				heights[i] += (before[i+offset]-before[i])*minf(points[i],points.get(i+offset,0.0))*0.22
 		else:
 			heights[i] += mode*volume*points[i]/(total*STEP*STEP)
+		if mode==1 and not guided:
+			# Copy on write so undo snapshots still reference the old layers.
+			var layers: Dictionary = loose.get(i,{}).duplicate()
+			var origin := Vector3(p.x,0,p.z)
+			layers[origin] = layers.get(origin,0.0)+heights[i]-before[i]
+			loose[i] = layers
+		else:
+			loose.erase(i)
 	update_pile()
 	rebuild(points)
 	if mode!=0: sound.play_stroke(mode)
@@ -263,6 +278,8 @@ func _input(event):
 		clear_design()
 		plan = last[2]
 		passes = last[3]
+		spare_soil = last[4]
+		loose = last[5]
 		if plan:
 			plan.draw(self,wire)
 			show_guide()
@@ -363,16 +380,16 @@ func show_guide():
 			var item := "%d  %s" % [i+1,JumpPlan.NAMES[i]]
 			title += ("[ "+item+" ]" if i==plan.kind else item)+"      "
 		guide.text = str(int(size_slider.value))+"%"+"     /     "+title+"\n"
-		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights))]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
+		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights)-spare_soil)]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
 		guide.text += "\nWheel  Browse     W / S  Size     A / D  Rotate     Enter  Select     Esc  Cancel\n\n"
 	elif plan:
-		var missing := plan.remaining(heights)
+		var missing := plan.remaining(heights)-spare_soil
 		var ready := missing<=0.00001
 		var percent := 100 if ready else clampi(floori(100*(1-missing/plan.required)),0,99)
 		ink_guide.albedo_color = Color("8df5ac" if ready else "ffce72")
 		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [str(roundi(plan.scale_factor*100))+"%"+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
 		guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design") if ready else "Add %.2f m³ inside the outline with %s" % [ceilf(missing*100)/100,controls.label("Deposit")]
-		guide.text += "\n%s  Cancel design" % controls.label("Cancel plan")
+		guide.text += "\n%s  Cancel design     •     %.2f m³ spare soil" % [controls.label("Cancel plan"),spare_soil]
 	else:
 		guide.visible = notice_time>0
 		guide.text = notice
@@ -417,17 +434,41 @@ func menu_input(event):
 	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
 
 func remember():
-	history.append([heights.duplicate(),scoops.duplicate(),plan,passes])
+	history.append([heights.duplicate(),scoops.duplicate(),plan,passes,spare_soil,loose.duplicate()])
 	if history.size()>60:
 		history.pop_front()
 
+func collect_starting_pile() -> PackedInt32Array:
+	var changed := PackedInt32Array()
+	for i in loose.keys():
+		if plan.footprint.has(i):
+			loose.erase(i)
+			continue
+		var layers: Dictionary = loose[i]
+		for origin in loose[i]:
+			if not plan.contains(origin):
+				continue
+			if is_same(layers,loose[i]):
+				layers = layers.duplicate()
+				changed.append(i)
+			var before := heights[i]
+			heights[i] -= layers[origin]
+			spare_soil += (before-heights[i])*plan.area
+			layers.erase(origin)
+		if layers.is_empty():
+			loose.erase(i)
+		else:
+			loose[i] = layers
+	return changed
+
 func smooth_jump(p: Vector3) -> bool:
-	if not plan or choosing or not plan.contains(p) or plan.remaining(heights)>0.00001:
+	if not plan or choosing or not plan.contains(p) or plan.remaining(heights)>spare_soil+0.00001:
 		return false
 	remember()
-	plan.shape(heights,JumpPlan.PASSES-passes)
+	var spill := collect_starting_pile() if passes==0 else PackedInt32Array()
+	spare_soil = maxf(0,spare_soil+plan.shape(heights,JumpPlan.PASSES-passes))
 	passes += 1
-	rebuild(plan.cells+plan.shoulders)
+	rebuild(plan.cells+spill)
 	if passes==JumpPlan.PASSES:
 		notice = JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
 		clear_design()

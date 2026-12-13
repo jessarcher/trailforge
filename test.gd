@@ -56,9 +56,14 @@ func run():
 			print("Jump ",kind," size ",tier," (",snappedf(design.required,0.01)," m³): ",result)
 			ok = ok and result and design.required>required
 			required = design.required
+	var clean := check_overfill(game)
+	print("Overfill, neighbouring pile, undo and reuse: ",clean)
+	ok = ok and clean
 	var controls := check_controls(game)
 	print("Movement, radius, pause and FOV: ",controls)
 	ok = ok and controls
+	game.sound.stop()
+	await process_frame
 	quit(0 if ok else 1)
 
 func key(game, code):
@@ -71,12 +76,15 @@ func check_design(game, kind: int, tier: float) -> bool:
 	game.clear_design()
 	game.wait_release = false
 	game.heights = game.original.duplicate()
+	game.loose.clear()
+	game.spare_soil = 0.0
 	game.radius = 1.0
 	var supply := Vector3(-6,0,0)
 	var point := Vector3(2,0,1)
 	game.design_action(point,0.6)
 	if game.choosing: return false
 	game.stroke(supply,-1)
+	var outside: PackedFloat32Array = game.heights.duplicate()
 	game.stroke(point,1)
 	game.design_action(point,0.3)
 	if game.choosing: return false
@@ -97,6 +105,8 @@ func check_design(game, kind: int, tier: float) -> bool:
 		if plan.remaining(game.heights)<=0.00001: break
 		game.stroke(supply+Vector3(0,0,j%8),-1)
 		game.stroke(point,1)
+	# The starting scoop may cross the outline. It must leave no
+	# extra height on either shoulder, even on rotated mini jumps.
 	if plan.remaining(game.heights)>0.00001 or game.smooth_jump(supply): return false
 	for i in 7:
 		if not game.smooth_jump(point) or not game.plan: return false
@@ -106,11 +116,46 @@ func check_design(game, kind: int, tier: float) -> bool:
 	var change := 0.0
 	for i in game.heights.size():
 		change += game.heights[i]-game.original[i]
-	if absf(change*plan.area-stock)>0.001: return false
+		if not plan.footprint.has(i) and game.heights[i]>outside[i]+0.00001:
+			return false
+	if absf(change*plan.area+game.spare_soil-stock)>0.001: return false
 	key(game,KEY_Z)
 	if game.passes!=7 or game.plan!=plan: return false
 	key(game,KEY_X)
 	return game.plan==null and not game.guide.visible
+
+func check_overfill(game) -> bool:
+	game.clear_design()
+	game.heights = game.original.duplicate()
+	game.loose.clear()
+	game.spare_soil = 0.0
+	game.scoops.clear()
+	var point := Vector3(4,0,3)
+	game.radius = 0.5
+	game.scoops.append(0.14)
+	game.stroke(point+Vector3(1.25,0,0),1)
+	var neighbour: PackedFloat32Array = game.heights.duplicate()
+	game.radius = 2.0
+	for i in 3:
+		game.scoops.append(0.14)
+		game.stroke(point,1)
+	var before: PackedFloat32Array = game.heights.duplicate()
+	var plan = game.JumpPlan.new(game,point,0,0,0.45)
+	game.plan = plan
+	if not game.smooth_jump(point): return false
+	key(game,KEY_Z)
+	if game.heights!=before or game.spare_soil!=0: return false
+	for i in 8:
+		if not game.smooth_jump(point): return false
+	for i in game.heights.size():
+		if not plan.footprint.has(i) and absf(game.heights[i]-neighbour[i])>0.00001: return false
+	if absf(game.spare_soil+plan.required-0.42)>0.0001: return false
+	var reserve: float = game.spare_soil
+	var next := Vector3(-4,0,3)
+	game.plan = game.JumpPlan.new(game,next,0,1,0.45)
+	for i in 8:
+		if not game.smooth_jump(next): return false
+	return game.spare_soil<reserve
 
 func check_controls(game) -> bool:
 	var wheel := InputEventMouseButton.new()
@@ -139,6 +184,12 @@ func check_controls(game) -> bool:
 	menu.slider.value = 92
 	ok = ok and menu.settings.visible and game.eye.fov==92
 	menu.slider.value = previous
+	var previous_volume: float = menu.volume.value
+	menu.volume.value = 0
+	ok = ok and AudioServer.is_bus_mute(0)
+	menu.volume.value = 50
+	ok = ok and not AudioServer.is_bus_mute(0) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)),0.5)
+	menu.volume.value = previous_volume
 	menu.open_controls()
 	var c = menu.controls
 	ok = ok and c.visible
