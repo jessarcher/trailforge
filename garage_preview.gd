@@ -1,0 +1,63 @@
+extends TextureRect
+
+const BikeModel = preload("res://bike_model.gd")
+const PANEL_SIZE := Vector2i(400,270)
+const DEFAULT_ORBIT := Vector2(0.31,0.165)
+var view := SubViewport.new()
+var lens := Camera3D.new()
+var bike := BikeModel.new()
+var orbit := DEFAULT_ORBIT
+
+func _ready():
+	# Decouple the 3D render resolution from the layout size. Only redraw
+	# when something changes, including while dragging in the paused game.
+	custom_minimum_size = PANEL_SIZE
+	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	mouse_default_cursor_shape = Control.CURSOR_DRAG
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	view.msaa_3d = Viewport.MSAA_4X
+	add_child(view)
+	texture = view.get_texture()
+	view.add_child(lens)
+	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
+	var ambient := Environment.new()
+	ambient.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	ambient.ambient_light_color = Color("c1d4df")
+	ambient.ambient_light_energy = 0.55
+	lens.environment = ambient
+	for angle in [-55,120]:
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-38,angle,0)
+		light.light_energy = 1.1
+		view.add_child(light)
+	view.add_child(bike)
+
+func show_bike(index: int, colours: Array):
+	# Allocate the larger render target only once the garage opens.
+	view.size = PANEL_SIZE*3
+	bike.configure(index,colours)
+	bike.position.y = bike.radius*bike.factor-0.36
+	update_camera()
+
+func _gui_input(event):
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.double_click and event.pressed:
+			orbit = DEFAULT_ORBIT
+			update_camera()
+		accept_event()
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		orbit.x = wrapf(orbit.x+event.relative.x*TAU/size.x,-PI,PI)
+		orbit.y = clampf(orbit.y+event.relative.y*0.009,-0.52,1.15)
+		update_camera()
+		accept_event()
+
+func update_camera():
+	var centre := Vector3(0,0.56,0)
+	# Leave enough margin for the tyres when looking down the wheelbase.
+	lens.size = 2.06+0.42*absf(sin(orbit.x)*sin(orbit.y))
+	lens.position = centre+4*Vector3(cos(orbit.x)*cos(orbit.y),sin(orbit.y),sin(orbit.x)*cos(orbit.y))
+	lens.look_at(centre)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE

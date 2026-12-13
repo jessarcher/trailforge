@@ -405,6 +405,7 @@ func check_upgrades(game) -> bool:
 	for i in menu.presets.item_count:
 		menu.open()
 		menu.open_garage()
+		if i==0 and not check_preview(menu.preview): return false
 		menu.presets.select(i)
 		menu.presets.item_selected.emit(i)
 		menu.pickers[2].color = Color.YELLOW
@@ -561,3 +562,20 @@ func check_dynamics(game) -> bool:
 					bike.advance(track,1.0/60,0,0,false,true)
 				if not bike.crashed or bike.reason!="Looped out": return false
 	return true
+
+func check_preview(preview) -> bool:
+	if preview.view.size.x<1200 or preview.view.msaa_3d==Viewport.MSAA_DISABLED: return false
+	var original: Transform3D = preview.lens.transform
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(80,20)
+	preview._gui_input(motion)
+	if preview.lens.transform!=original: return false
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	preview._gui_input(motion)
+	if preview.lens.transform==original: return false
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.double_click = true
+	click.pressed = true
+	preview._gui_input(click)
+	return preview.lens.transform.is_equal_approx(original)

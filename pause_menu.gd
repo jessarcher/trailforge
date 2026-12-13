@@ -21,13 +21,15 @@ const BikeModel = preload("res://bike_model.gd")
 var presets := OptionButton.new()
 var pickers: Array[ColorPickerButton] = []
 var bike_info := Label.new()
-var display := BikeModel.new()
-var preview_view := SubViewport.new()
+var preview := preload("res://garage_preview.gd").new()
 var spawn_button: Button
 var dismount_button: Button
 var bike_active := false
 signal god_mode_changed(enabled: bool)
 
+var window_mode := OptionButton.new()
+var windowed_size := Vector2i(1280,720)
+var maximized := false
 var show_fps := CheckButton.new()
 var bob := HSlider.new()
 var bob_label := Label.new()
@@ -97,6 +99,17 @@ func setup(eye: Camera3D, shovel: Node3D):
 	button(main,"Quit game",func(): get_tree().quit())
 	setup_puzzle(panel)
 	setup_trail_menu(panel)
+	settings.add_theme_constant_override("separation",12)
+	var row := HBoxContainer.new()
+	settings.add_child(row)
+	var label := Label.new()
+	label.text = "Window mode"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	window_mode.add_item("Fullscreen",Window.MODE_FULLSCREEN)
+	window_mode.add_item("Windowed",Window.MODE_WINDOWED)
+	window_mode.custom_minimum_size = Vector2(160,40)
+	row.add_child(window_mode)
 	settings.add_child(readout)
 	slider.min_value = 60
 	slider.max_value = 100
@@ -132,11 +145,59 @@ func setup(eye: Camera3D, shovel: Node3D):
 	settings.add_child(show_fps)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
+	restore_display(config)
+	window_mode.item_selected.connect(change_window_mode)
 	controls.hide()
 	button(settings,"Controls",open_controls)
 	button(settings,"Back",back)
 	settings.hide()
 	hide()
+
+func restore_display(config: ConfigFile):
+	var saved = config.get_value("display","size",windowed_size)
+	if saved is Vector2i and saved.x>0 and saved.y>0:
+		windowed_size = saved
+	maximized = config.get_value("display","maximized",false)
+	window_mode.select(0 if config.get_value("display","fullscreen",true) else 1)
+	if DisplayServer.get_name()=="headless" or get_window().is_embedded(): return
+	if window_mode.get_selected_id()==Window.MODE_WINDOWED:
+		restore_window()
+	get_window().size_changed.connect(remember_window)
+
+func remember_window():
+	if window_mode.get_selected_id()!=Window.MODE_WINDOWED: return
+	var win := get_window()
+	if win.mode==Window.MODE_MAXIMIZED:
+		maximized = true
+	elif win.mode==Window.MODE_WINDOWED and win.size.x>0 and win.size.y>0:
+		maximized = false
+		windowed_size = win.size
+
+func restore_window():
+	var win := get_window()
+	var area := DisplayServer.screen_get_usable_rect(win.current_screen)
+	# Keep the title bar reachable if the monitor or resolution changed.
+	var available := (area.size-Vector2i(24,64)).max(Vector2i.ONE)
+	var size := windowed_size.min(available)
+	var restore_max := maximized
+	win.mode = Window.MODE_WINDOWED
+	win.size = size
+	win.position = area.position+(area.size-size)/2
+	if restore_max: win.mode = Window.MODE_MAXIMIZED
+
+func change_window_mode(index: int):
+	window_mode.select(index)
+	if DisplayServer.get_name()!="headless" and not get_window().is_embedded():
+		if window_mode.get_selected_id()==Window.MODE_FULLSCREEN:
+			get_window().mode = Window.MODE_FULLSCREEN
+		else:
+			restore_window()
+	save_settings()
+
+func _exit_tree():
+	# Resizes can happen outside Settings, including just before Alt+F4.
+	if window_mode.item_count>0:
+		save_settings()
 
 func button(page, caption, action) -> Button:
 	var b := Button.new()
@@ -178,6 +239,9 @@ func close_controls():
 func save_settings():
 	if not save_enabled: return
 	var config := ConfigFile.new()
+	config.set_value("display","fullscreen",window_mode.get_selected_id()==Window.MODE_FULLSCREEN)
+	config.set_value("display","size",windowed_size)
+	config.set_value("display","maximized",maximized)
 	config.set_value("view","fov",slider.value)
 	config.set_value("view","bob",bob.value)
 	config.set_value("view","show_fps",show_fps.button_pressed)
@@ -366,25 +430,14 @@ func setup_garage():
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",18)
 	garage.add_child(row)
-	var panel := SubViewportContainer.new()
-	panel.custom_minimum_size = Vector2(400,270)
-	row.add_child(panel)
-	preview_view.size = Vector2i(400,270)
-	preview_view.own_world_3d = true
-	preview_view.transparent_bg = true
-	panel.add_child(preview_view)
-	var lens := Camera3D.new()
-	preview_view.add_child(lens)
-	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
-	lens.size = 2.06
-	lens.position = Vector3(4,1.26,1.3)
-	lens.look_at(Vector3(0,0.56,0))
-	for angle in [-55,120]:
-		var light := DirectionalLight3D.new()
-		light.rotation_degrees = Vector3(-38,angle,0)
-		light.light_energy = 1.15
-		preview_view.add_child(light)
-	preview_view.add_child(display)
+	var column := VBoxContainer.new()
+	row.add_child(column)
+	column.add_child(preview)
+	var tip := Label.new()
+	tip.text = "Drag to rotate    •    Double-click to reset"
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.modulate = Color("bfddcf")
+	column.add_child(tip)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation",14)
@@ -416,6 +469,5 @@ func select_bike(index: int):
 	refresh_bike()
 
 func refresh_bike():
-	display.configure(presets.selected,bike_colours())
-	display.position.y = display.radius*display.factor-0.36
-	preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if garage.visible:
+		preview.show_bike(presets.selected,bike_colours())

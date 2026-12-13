@@ -11,11 +11,13 @@ A first-person mountain bike trail sculpting sandbox in a 64 × 64 metre alpine 
 - Scroll to resize the shovel area from 0.25 to 2 metres. Hold F for freehand smoothing.
 - Z undoes a stroke. Escape pauses the game. Settings adjusts vertical field of view from 60° to 100°, view bobbing from 0% (off) to 100% (default 55%), and master volume from 0% (mute) to 100%. Enable **Show FPS** in Settings to display the frame rate in the top right. It starts off. Open **Settings → Controls** to change your keyboard and mouse bindings, turn on toggle crouch or toggle sprint independently, or reset the defaults. Select an action and press the new key or button. Occupied keys swap. Escape cancels a rebind. Back saves your preferences. The design picker and menu shortcuts stay fixed.
 
+The game starts in fullscreen by default. Use **Esc → Settings → Window mode** to switch between Fullscreen and Windowed. The game remembers your choice, window size and maximised state.
+
 Terrain resets on exit. **Esc → Reset map** restores the clearing without leaving the game. You can cancel at any of the five prompts. The final reset clears undo history and keeps your settings.
 
 ## Test ride
 
-Open **Esc → Bike garage** to preview a bike. Pick a preset and select **Spawn and ride**, or change the frame, accent, rims, helmet and jersey individually. Switching presets loads the new bike's default colours. You'll start where you're standing, facing the same way.
+Open **Esc → Bike garage** to preview a bike. Drag the preview to turn and tilt the bike. Double-click to reset the view. Pick a preset and select **Spawn and ride**, or change the frame, accent, rims, helmet and jersey individually. Switching presets loads the new bike's default colours. You'll start where you're standing, facing the same way.
 
 ![CUBE Stereo Hybrid ONE44 and individual colour controls](docs/garage.png)
 

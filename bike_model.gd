@@ -129,8 +129,8 @@ func wheel(z: float):
 		var torus := TorusMesh.new()
 		torus.outer_radius = radius-0.056 if is_rim else radius
 		torus.inner_radius = radius-0.079 if is_rim else radius-0.062
-		torus.rings = 32
-		torus.ring_segments = 8
+		torus.rings = 64
+		torus.ring_segments = 12
 		part.rotation.z = PI/2
 		part.mesh = torus
 		part.material_override = rim if is_rim else rubber
@@ -246,8 +246,10 @@ func build(index: int):
 		for n in 2:
 			oval(rider,Vector3((0.035+n*0.05)*s,1.38,-0.04-0.02*n),Vector3(0.034,0.055,0.036),rubber)
 		oval(rider,Vector3(0.065*s,1.459,-0.23),Vector3(0.043,0.024,0.15),rubber)
-		for mat in [jersey,skin,trim]:
-			arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.051 if mat==skin else 0.072,mat))
+		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.072,jersey))
+		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.051,skin))
+		# Raise the cuff slightly to keep it from flickering against the sleeve.
+		arms.append(tube(rider,Vector3.ZERO,Vector3.UP,0.074,trim))
 		var hand := Node3D.new()
 		rider.add_child(hand)
 		arms.append(hand)
