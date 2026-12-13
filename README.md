@@ -15,21 +15,35 @@ Terrain resets on exit. **Esc → Reset map** restores the clearing without leav
 
 ## Test ride
 
-Open **Esc → Bike garage**, pick a colour for the frame, rims and helmet, then select **Spawn and ride**. You'll start where you're standing, facing the same way. The bike follows the slope and can launch off a lip at speed.
+Open **Esc → Bike garage** to preview a bike. Pick a preset and select **Spawn and ride**, or change the frame, accent, rims, helmet and jersey individually. Switching presets loads the new bike's default colours. You'll start where you're standing, facing the same way.
+
+![CUBE Stereo Hybrid ONE44 and individual colour controls](docs/garage.png)
+
+| Preset | Wheels | Suspension |
+| --- | --- | --- |
+| Polygon Siskiu T7 (2024, small) | 27.5″ | Full |
+| Trek Marlin 7 | 29″ | Hardtail |
+| Santa Cruz V10 | 29″ | Full, long travel |
+| Polygon Trid ZZ | 26″ | Full, short travel |
+| Tiny Baby Bike | 12″ | Rigid |
+| CUBE Stereo Hybrid ONE44 | 29″ | Full, pedal assist up to 25 km/h |
+
+These are stylised interpretations with simplified spring and damping physics. Wheel size, wheelbase and suspension vary by preset.
 
 - **W** pedals, **S** slows down and reverses, and **A / D** steer.
-- Hold **Ctrl** or **C** to brake. Tap **Space** to hop.
-- Return to **Bike garage** to change colour or select **Back to building** to pick up your shovel where you stopped.
+- Hold **Ctrl** or **C** to brake. Tap **Space** to hop. Hold **Shift + W** to lift the front wheel once rolling.
+- Tap **E** on the ground to dismount. With custom bindings, wheelies use Sprint and Forward, and dismount uses Design.
+- Hard landings, steep dirt walls and hitting the map edge at speed can throw you off. You'll get back up with your shovel. Reopen the garage to ride again.
 
 ## Build jumps and berms
 
 1. Put down at least one scoop. Face the direction you want to ride and hold **E** over the pile for half a second.
-2. Scroll or use **1 / 2 / 3** to preview a roller, kicker or tabletop. **4** banks a quarter turn left and **5** banks it right. The arrow on the preview points in the direction of travel. Drag the size slider from **45% to 300%**, or use **W / S** for five-point steps. Check the preview for height, length and remaining dirt. At triple scale a jump takes roughly 27 times the soil. Rotate with **A / D** and use the **arrow keys** to nudge the outline 12.5 cm at a time. **Enter** places the outline and **Esc** closes the picker. Red means the design is too close to the edge.
+2. Scroll or use **1 / 2 / 3** to preview a roller, kicker or tabletop. **4** banks a quarter turn left and **5** banks it right. The arrow on the preview points in the direction of travel. Drag the size slider from **45% to 800%**, or use **W / S** for five-point steps. Check the preview for height, length and remaining dirt. At triple scale a jump takes roughly 27 times the soil. Rotate with **A / D** and use the **arrow keys** to nudge the outline 12.5 cm at a time. **Enter** places the outline and **Esc** closes the picker. Red means the design is too close to the edge.
 3. Right-click inside the outline to spread scoops across the design. The dirt meter counts soil already there and any holes you need to fill.
 4. When the outline turns green, hold **E** over it for eight smoothing strokes. The terrain takes the exact shape on the last stroke. Smoothing collects surplus dirt and applies it automatically to your next design. Spare soil resets when you leave the game.
 5. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
 
-Where two designs overlap, the higher finished surface wins. You can still dig into the join or smooth it by hand.
+Where a new outline crosses a finished design, the higher surface wins. Turn on **Merge** in the preview or press **M** to round the seam with extra dirt. The outline and dirt estimate update before you place it. You can still dig into the join or smooth it by hand.
 
 ## Codex Cloud
 

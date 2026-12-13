@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-signal ride_requested(colour: Color)
+signal ride_requested(index: int, colours: Array)
 signal dismount_requested
 signal reset_requested
 
@@ -17,7 +17,12 @@ var question := Label.new()
 var confirm_button: Button
 var cancel_button: Button
 var garage := VBoxContainer.new()
-var bike_colour := ColorPickerButton.new()
+const BikeModel = preload("res://bike_model.gd")
+var presets := OptionButton.new()
+var pickers: Array[ColorPickerButton] = []
+var bike_info := Label.new()
+var display := BikeModel.new()
+var preview_view := SubViewport.new()
 var spawn_button: Button
 var dismount_button: Button
 var bike_active := false
@@ -291,13 +296,7 @@ func setup_trail_menu(panel: PanelContainer):
 		title.modulate = Color("ffd781")
 		title.add_theme_font_size_override("font_size",24)
 		page.add_child(title)
-	var caption := Label.new()
-	caption.text = "Frame, rims and helmet colour"
-	garage.add_child(caption)
-	bike_colour.color = Color("ff632c")
-	bike_colour.edit_alpha = false
-	bike_colour.custom_minimum_size.y = 56
-	garage.add_child(bike_colour)
+	setup_garage()
 	spawn_button = button(garage,"Spawn and ride",start_ride)
 	dismount_button = button(garage,"Back to building",stop_ride)
 	button(garage,"Back",close_trail_menu)
@@ -312,8 +311,9 @@ func open_garage():
 	main.hide()
 	garage.show()
 	dismount_button.visible = bike_active
-	spawn_button.text = "Apply colour and ride" if bike_active else "Spawn and ride"
-	bike_colour.grab_focus()
+	spawn_button.text = "Apply and ride" if bike_active else "Spawn and ride"
+	presets.grab_focus()
+	refresh_bike()
 
 func close_trail_menu():
 	reset_stage = 0
@@ -324,7 +324,7 @@ func close_trail_menu():
 
 func start_ride():
 	bike_active = true
-	ride_requested.emit(bike_colour.color)
+	ride_requested.emit(presets.selected,bike_colours())
 	close_trail_menu()
 	resume()
 
@@ -355,3 +355,67 @@ func confirm_reset():
 	reset_requested.emit()
 	close_trail_menu()
 	resume()
+
+func setup_garage():
+	garage.add_theme_constant_override("separation",9)
+	for spec in BikeModel.BIKES: presets.add_item(spec.title)
+	presets.custom_minimum_size.y = 40
+	garage.add_child(presets)
+	presets.item_selected.connect(select_bike)
+	garage.add_child(bike_info)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",18)
+	garage.add_child(row)
+	var panel := SubViewportContainer.new()
+	panel.custom_minimum_size = Vector2(400,270)
+	row.add_child(panel)
+	preview_view.size = Vector2i(400,270)
+	preview_view.own_world_3d = true
+	preview_view.transparent_bg = true
+	panel.add_child(preview_view)
+	var lens := Camera3D.new()
+	preview_view.add_child(lens)
+	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
+	lens.size = 2.06
+	lens.position = Vector3(4,1.26,1.3)
+	lens.look_at(Vector3(0,0.56,0))
+	for angle in [-55,120]:
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-38,angle,0)
+		light.light_energy = 1.15
+		preview_view.add_child(light)
+	preview_view.add_child(display)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",14)
+	grid.add_theme_constant_override("v_separation",8)
+	row.add_child(grid)
+	for part in ["Frame","Accent","Rims","Helmet","Jersey"]:
+		var label := Label.new()
+		label.text = part
+		grid.add_child(label)
+		var picker := ColorPickerButton.new()
+		picker.edit_alpha = false
+		picker.custom_minimum_size = Vector2(115,42)
+		picker.color_changed.connect(refresh_bike.unbind(1))
+		grid.add_child(picker)
+		pickers.append(picker)
+	button(garage,"Restore preset colours",func(): select_bike(presets.selected))
+	select_bike(0)
+
+func bike_colours() -> Array:
+	return pickers.map(func(picker): return picker.color)
+
+func select_bike(index: int):
+	var spec: Dictionary = BikeModel.BIKES[index]
+	var colours := [spec.frame,spec.trim,"53575c",spec.trim,"274863"]
+	for i in pickers.size(): pickers[i].color = Color(colours[i])
+	var style := "Full suspension" if spec.shock else ("Hardtail" if spec.fork else "Rigid")
+	if spec.get("assist",false): style += " + pedal assist"
+	bike_info.text = "%s inch wheels    /    %s    /    %d mm front    /    %d mm rear" % [str(spec.wheel),style,roundi(spec.fork*1000),roundi(spec.shock*1000)]
+	refresh_bike()
+
+func refresh_bike():
+	display.configure(presets.selected,bike_colours())
+	display.position.y = display.radius*display.factor-0.36
+	preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE

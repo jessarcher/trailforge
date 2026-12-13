@@ -35,6 +35,7 @@ var grounded := true
 var view_height := 1.65
 var bob_phase := 0.0
 var bob_amplitude := 0.0
+var merge_button := CheckButton.new()
 var size_slider := HSlider.new()
 var controls := pause_menu.controls
 var sound := preload("res://soil_audio.gd").new()
@@ -355,6 +356,10 @@ func _input(event):
 		pause_menu.open()
 		return
 	if bike.visible:
+		if bike.crashed: return
+		if controls.pressed(event,"Design") and bike.on_ground:
+			stop_ride()
+			return
 		if controls.pressed(event,"Jump") and bike.on_ground:
 			bike.on_ground = false
 			bike.lift = maxf(0,bike.lift)+4.8
@@ -403,9 +408,12 @@ func _process(dt):
 	if bike.visible:
 		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
 		var steer := int(controls.held("Left"))-int(controls.held("Right"))
-		bike.advance(self,minf(dt,0.1),pedal,steer,(controls.held("Crouch") or controls.held("Alt crouch")))
+		bike.advance(self,minf(dt,0.1),pedal,steer,(controls.held("Crouch") or controls.held("Alt crouch")),controls.held("Sprint"))
 		hud.text = "TRAILFORGE    /    RIDE     •     %d km/h" % roundi(absf(bike.speed)*3.6)
-		hints.text = "%s   Pedal     %s   Slow / reverse     %s / %s   Steer     %s   Brake     %s   Hop     Esc   Menu" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Crouch"),controls.label("Jump")]
+		hints.text = "%s Pedal    %s Reverse    %s / %s Steer    %s Brake    %s Hop    %s + %s Wheelie    %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Forward"),controls.label("Design")]
+		if bike.crashed:
+			hints.text = "Wipeout!   Getting back on your feet…"
+			if bike.fall_time>=1.35: stop_ride()
 		return
 	if not controls.held("Design"):
 		wait_release = false
@@ -483,10 +491,16 @@ func setup_guide():
 	guide.add_theme_stylebox_override("normal",card)
 	guide.hide()
 	add_child(size_slider)
-	size_slider.position = Vector2(370,652)
+	add_child(merge_button)
+	merge_button.text = "Merge   [M]"
+	merge_button.position = Vector2(855,649)
+	merge_button.focus_mode = Control.FOCUS_NONE
+	merge_button.hide()
+	merge_button.toggled.connect(resize_preview)
+	size_slider.position = Vector2(310,652)
 	size_slider.size = Vector2(540,32)
 	size_slider.min_value = 45
-	size_slider.max_value = 300
+	size_slider.max_value = 800
 	size_slider.step = 1
 	size_slider.value = 100
 	size_slider.scrollable = false
@@ -499,7 +513,8 @@ func resize_preview(_value):
 		preview(plan.kind,heading)
 
 func preview(choice: int, angle: float):
-	plan = JumpPlan.new(self,anchor,angle,choice,size_slider.value/100.0)
+	plan = JumpPlan.new(self,anchor,angle,choice,size_slider.value/100.0,merge_button.button_pressed)
+	if not plan.overlaps: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
 	show_guide()
@@ -507,6 +522,7 @@ func preview(choice: int, angle: float):
 func show_guide():
 	guide.show()
 	size_slider.visible = choosing
+	merge_button.visible = choosing and plan.overlaps
 	if choosing:
 		var title := ""
 		for i in JumpPlan.NAMES.size():
@@ -532,6 +548,8 @@ func show_guide():
 func clear_design():
 	if choosing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	size_slider.hide()
+	merge_button.hide()
+	merge_button.set_pressed_no_signal(false)
 	plan = null
 	choosing = false
 	passes = 0
@@ -556,6 +574,9 @@ func menu_input(event):
 				anchor.x = clampf(anchor.x,-EXTENT,EXTENT)
 				anchor.z = clampf(anchor.z,-EXTENT,EXTENT)
 				preview(plan.kind,heading)
+				return
+			KEY_M:
+				if plan.overlaps: merge_button.button_pressed = not merge_button.button_pressed
 				return
 			KEY_W, KEY_S:
 				size_slider.value += 5 if event.keycode==KEY_W else -5
@@ -683,9 +704,9 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	bob_amplitude = move_toward(bob_amplitude,peak if walking else 0.0,dt*0.5)
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
-func start_ride(colour: Color):
+func start_ride(index: int, colours: Array):
 	controls.clear_latches()
-	bike.mount(self,colour)
+	bike.mount(self,index,colours)
 	shovel.hide()
 	worker.hide()
 	wire.clear_surfaces()
@@ -697,6 +718,7 @@ func start_ride(colour: Color):
 
 func stop_ride():
 	if not bike.visible: return
+	pause_menu.bike_active = false
 	eye.position = bike.position
 	feet = elevation(eye.position)
 	eye.position.y = feet+1.65

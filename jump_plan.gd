@@ -20,8 +20,11 @@ var footprint := {}
 var required := 0.0
 var area: float
 var valid := true
+var overlaps := false
+var merge := false
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false):
+	merge = blend_join
 	kind = choice
 	scale_factor = factor
 	size = SIZES[kind]*factor
@@ -52,7 +55,8 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			# Keep compacted trail under the new feature. Loose starting
 			# scoops still count as fill, never as a permanent bump.
 			if world.packed[i]!=0:
-				h = maxf(h,foundation(world,i))
+				overlaps = true
+				h = joined_height(h,foundation(world,i),world.original[i])
 			target.append(h)
 			required += (h-world.original[i])*area
 
@@ -120,6 +124,15 @@ func shape(heights: PackedFloat32Array, passes_left: int) -> float:
 		released += before-heights[i]
 	return released*area
 
+# Polynomial smooth maximum. Fade the fillet to zero at either toe so
+# blending adds soil only where both features rise above the hillside.
+func joined_height(new_y: float, old_y: float, base: float) -> float:
+	var high := maxf(new_y,old_y)
+	var width := minf(size.y*0.7,minf(new_y,old_y)-base)
+	if not merge or width<=0: return high
+	var weight := maxf(0,1-absf(new_y-old_y)/width)
+	return high+width*weight*weight*0.25
+
 func foundation(world, i: int) -> float:
 	var base: float = world.heights[i]
 	if world.loose.has(i):
@@ -134,7 +147,7 @@ func wire_point(world, u: float, t: float) -> Vector3:
 	var z := clampi(roundi(p.z/world.STEP)+world.HALF,0,world.N-1)
 	var i: int = z*world.N+x
 	if world.packed[i]!=0:
-		p.y = maxf(p.y,foundation(world,i))
+		p.y = joined_height(p.y,foundation(world,i),world.original[i])
 	p.y += 0.035
 	return p
 

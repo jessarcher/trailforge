@@ -71,6 +71,9 @@ func run():
 	var features := check_new_features(game)
 	print("Overlaps, bike, five-step reset: ",features)
 	ok = ok and features
+	var upgrades := check_upgrades(game)
+	print("Merge, giant builds, garage, suspension, wheelies and crashes: ",upgrades)
+	ok = ok and upgrades
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -356,10 +359,10 @@ func check_new_features(game) -> bool:
 	menu.set_god_mode(false)
 	menu.open()
 	menu.open_garage()
-	menu.bike_colour.color = Color.BLUE
+	menu.pickers[0].color = Color.BLUE
 	menu.spawn_button.pressed.emit()
 	var bike = game.bike
-	if paused or not bike.visible or bike.paint.albedo_color!=Color.BLUE or not bike.chase.current: return false
+	if paused or not bike.visible or bike.model.paint.albedo_color!=Color.BLUE or not bike.chase.current: return false
 	var start: Vector3 = bike.position
 	var airborne := false
 	for j in 120:
@@ -384,3 +387,69 @@ func check_new_features(game) -> bool:
 		if game.heights!=built or menu.reset_stage!=i: return false
 		menu.confirm_button.pressed.emit()
 	return not paused and game.heights==game.original and game.history.is_empty() and game.packed.count(1)==0 and game.loose.is_empty()
+
+func check_upgrades(game) -> bool:
+	var menu = game.pause_menu
+	var bike = game.bike
+	if menu.presets.item_count!=6: return false
+	for i in menu.presets.item_count:
+		menu.open()
+		menu.open_garage()
+		menu.presets.select(i)
+		menu.presets.item_selected.emit(i)
+		menu.pickers[2].color = Color.YELLOW
+		menu.pickers[3].color = Color.RED
+		menu.start_ride()
+		if bike.model.rim.albedo_color!=Color.YELLOW or bike.model.helmet.albedo_color!=Color.RED: return false
+		if bike.model.spec!=bike.Model.BIKES[i]: return false
+		if i==4 and bike.radius>0.16: return false
+		bike.suspend(1.0/60,4,0,false)
+		if (bike.compression.x>0)!=(i!=4) or (bike.compression.y>0)!=(i in [0,2,3,5]): return false
+		for n in 64: bike.advance(game,1.0/60,1,0,false,true)
+		if bike.wheelie<0.4: return false
+		if i==5 and bike.speed<6.5: return false
+		for n in 32: bike.advance(game,1.0/60,0,0,true)
+		if bike.wheelie>0: return false
+		key(game,KEY_E)
+		if bike.visible or menu.bike_active: return false
+	menu.open()
+	menu.start_ride()
+	bike.on_ground = false
+	bike.lift = -15
+	bike.advance(game,0.04,0,0,false)
+	if not bike.crashed: return false
+	for n in 15: game._process(0.1)
+	if bike.visible or not game.shovel.visible: return false
+	menu.open()
+	menu.start_ride()
+	bike.position.z = 1.01-game.EXTENT
+	bike.speed = 9
+	bike.advance(game,0.04,0,0,false)
+	if not bike.crashed: return false
+	game.reset_map()
+	menu.set_god_mode(true)
+	game.choosing = true
+	game.anchor = Vector3.ZERO
+	game.heading = 0
+	game.preview(2,0)
+	if game.merge_button.visible: return false
+	game.size_slider.value = 800
+	if not game.plan.valid or game.plan.scale_factor!=8: return false
+	key(game,KEY_ENTER)
+	game.stroke(Vector3.ZERO,1)
+	for n in 8:
+		if not game.smooth_jump(Vector3.ZERO): return false
+	game.choosing = true
+	game.preview(3,0)
+	if not game.merge_button.visible: return false
+	var unmerged = game.plan
+	key(game,KEY_M)
+	if not game.plan.merge or game.plan.required<=unmerged.required: return false
+	for j in game.plan.cells.size():
+		if game.plan.target[j]<unmerged.target[j]: return false
+	key(game,KEY_ENTER)
+	if game.merge_button.visible: return false
+	game.stroke(Vector3.ZERO,1)
+	for n in 8:
+		if not game.smooth_jump(Vector3.ZERO): return false
+	return game.plan==null
