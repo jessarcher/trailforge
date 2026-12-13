@@ -1,5 +1,26 @@
 extends CanvasLayer
 
+signal ride_requested(colour: Color)
+signal dismount_requested
+signal reset_requested
+
+const PROMPTS = [
+	"Reset the whole map? All your trails will be lost.",
+	"Are you sure sure? Even that one perfect berm?",
+	"Just double-checking. Have you told the shovel?",
+	"The dirt has requested a second opinion. Still bulldoze it?",
+	"Last chance! Return every scoop to its ancestral home?"
+]
+var reset_stage := 0
+var confirmation := VBoxContainer.new()
+var question := Label.new()
+var confirm_button: Button
+var cancel_button: Button
+var garage := VBoxContainer.new()
+var bike_colour := ColorPickerButton.new()
+var spawn_button: Button
+var dismount_button: Button
+var bike_active := false
 signal god_mode_changed(enabled: bool)
 
 var show_fps := CheckButton.new()
@@ -66,8 +87,11 @@ func setup(eye: Camera3D, shovel: Node3D):
 		page.add_child(title)
 	resume_button = button(main,"Resume",resume)
 	settings_button = button(main,"Settings",open_settings)
+	button(main,"Bike garage",open_garage)
+	button(main,"Reset map",open_reset)
 	button(main,"Quit game",func(): get_tree().quit())
 	setup_puzzle(panel)
+	setup_trail_menu(panel)
 	settings.add_child(readout)
 	slider.min_value = 60
 	slider.max_value = 100
@@ -180,7 +204,9 @@ func _input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if puzzle.visible:
+		if garage.visible or confirmation.visible:
+			close_trail_menu()
+		elif puzzle.visible:
 			close_puzzle()
 		elif controls.visible:
 			close_controls()
@@ -253,3 +279,79 @@ func set_god_mode(enabled: bool):
 	secret_button.text = "Disable god mode" if enabled else "A hidden trail…"
 	reveal(false)
 	god_mode_changed.emit(enabled)
+
+func setup_trail_menu(panel: PanelContainer):
+	for page in [confirmation,garage]:
+		panel.add_child(page)
+		page.custom_minimum_size.x = 420
+		page.add_theme_constant_override("separation",16)
+		page.hide()
+		var title := Label.new()
+		title.text = "BIKE GARAGE" if page==garage else "RESET MAP"
+		title.modulate = Color("ffd781")
+		title.add_theme_font_size_override("font_size",24)
+		page.add_child(title)
+	var caption := Label.new()
+	caption.text = "Frame, rims and helmet colour"
+	garage.add_child(caption)
+	bike_colour.color = Color("ff632c")
+	bike_colour.edit_alpha = false
+	bike_colour.custom_minimum_size.y = 56
+	garage.add_child(bike_colour)
+	spawn_button = button(garage,"Spawn and ride",start_ride)
+	dismount_button = button(garage,"Back to building",stop_ride)
+	button(garage,"Back",close_trail_menu)
+	question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	question.custom_minimum_size = Vector2(420,85)
+	question.add_theme_font_size_override("font_size",20)
+	confirmation.add_child(question)
+	cancel_button = button(confirmation,"Keep my trails",close_trail_menu)
+	confirm_button = button(confirmation,"Continue",confirm_reset)
+
+func open_garage():
+	main.hide()
+	garage.show()
+	dismount_button.visible = bike_active
+	spawn_button.text = "Apply colour and ride" if bike_active else "Spawn and ride"
+	bike_colour.grab_focus()
+
+func close_trail_menu():
+	reset_stage = 0
+	confirmation.hide()
+	garage.hide()
+	main.show()
+	resume_button.grab_focus()
+
+func start_ride():
+	bike_active = true
+	ride_requested.emit(bike_colour.color)
+	close_trail_menu()
+	resume()
+
+func stop_ride():
+	bike_active = false
+	dismount_requested.emit()
+	close_trail_menu()
+	resume()
+
+func open_reset():
+	main.hide()
+	reset_stage = 0
+	confirmation.show()
+	update_prompt()
+
+func update_prompt():
+	question.text = "%d / 5    %s" % [reset_stage+1,PROMPTS[reset_stage]]
+	confirm_button.text = "Reset the whole map" if reset_stage==PROMPTS.size()-1 else "Yes, continue"
+	cancel_button.grab_focus()
+
+func confirm_reset():
+	if not confirmation.visible: return
+	reset_stage += 1
+	if reset_stage<PROMPTS.size():
+		update_prompt()
+		return
+	bike_active = false
+	reset_requested.emit()
+	close_trail_menu()
+	resume()

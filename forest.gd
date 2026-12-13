@@ -4,6 +4,7 @@ const HALF = 256
 const N = 2*HALF+1
 const STEP = 0.125
 const EXTENT = HALF*STEP
+var bike := preload("res://ride.gd").new()
 var worker := preload("res://trail_worker.gd").new()
 var woodland := preload("res://woodland.gd").new()
 var lawn := FastNoiseLite.new()
@@ -147,7 +148,12 @@ func _ready():
 	add_child(sound)
 	setup_guide()
 	add_child(pause_menu)
+	add_child(bike)
+	eye.make_current()
 	pause_menu.setup(eye,shovel)
+	pause_menu.ride_requested.connect(start_ride)
+	pause_menu.dismount_requested.connect(stop_ride)
+	pause_menu.reset_requested.connect(reset_map)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.offset_left = -140
 	fps.offset_right = -20
@@ -337,7 +343,7 @@ func _input(event):
 		if event is InputEventKey or event is InputEventMouseButton:
 			menu_input(event)
 		return
-	if controls.pressed(event,"Cancel plan") and plan:
+	if not bike.visible and controls.pressed(event,"Cancel plan") and plan:
 		clear_design()
 		wait_release = true
 		return
@@ -347,6 +353,11 @@ func _input(event):
 		wait_release = true
 		buffered = 0
 		pause_menu.open()
+		return
+	if bike.visible:
+		if controls.pressed(event,"Jump") and bike.on_ground:
+			bike.on_ground = false
+			bike.lift = maxf(0,bike.lift)+4.8
 		return
 	if controls.pressed(event,"Dig") or controls.pressed(event,"Deposit"):
 		buffered = -1 if controls.pressed(event,"Dig") else 1
@@ -389,6 +400,13 @@ func show_frame_rate(enabled: bool):
 func _process(dt):
 	if fps.visible:
 		fps.text = "%d FPS" % Engine.get_frames_per_second()
+	if bike.visible:
+		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
+		var steer := int(controls.held("Left"))-int(controls.held("Right"))
+		bike.advance(self,minf(dt,0.1),pedal,steer,(controls.held("Crouch") or controls.held("Alt crouch")))
+		hud.text = "TRAILFORGE    /    RIDE     •     %d km/h" % roundi(absf(bike.speed)*3.6)
+		hints.text = "%s   Pedal     %s   Slow / reverse     %s / %s   Steer     %s   Brake     %s   Hop     Esc   Menu" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Crouch"),controls.label("Jump")]
+		return
 	if not controls.held("Design"):
 		wait_release = false
 		hold = 0
@@ -664,3 +682,64 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	var peak := 0.025 if speed<4 else (0.085 if speed>4 else 0.055)
 	bob_amplitude = move_toward(bob_amplitude,peak if walking else 0.0,dt*0.5)
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
+
+func start_ride(colour: Color):
+	controls.clear_latches()
+	bike.mount(self,colour)
+	shovel.hide()
+	worker.hide()
+	wire.clear_surfaces()
+	marker.clear_surfaces()
+	guide.hide()
+	alerts.hide()
+	hints.show()
+	buffered = 0
+
+func stop_ride():
+	if not bike.visible: return
+	eye.position = bike.position
+	feet = elevation(eye.position)
+	eye.position.y = feet+1.65
+	eye.rotation = Vector3(-0.36,bike.yaw,0)
+	view_height = 1.65
+	grounded = true
+	vertical_speed = 0
+	bike.hide()
+	eye.make_current()
+	shovel.show()
+	worker.show()
+	worker.pose(self,0)
+	if plan: plan.draw(self,wire)
+	wait_release = true
+
+func reset_map():
+	stop_ride()
+	clear_design()
+	heights = original.duplicate()
+	packed.fill(0)
+	history.clear()
+	loose.clear()
+	scoops.clear()
+	spare_soil = 0
+	cooldown = 0
+	buffered = 0
+	hold = 0
+	buffer_time = 0
+	bob_phase = 0
+	bob_amplitude = 0
+	controls.clear_latches()
+	tools.debris.emitting = false
+	radius = 1
+	size_slider.value = 100
+	eye.position = Vector3(0,0,9)
+	feet = elevation(eye.position)
+	view_height = 1.65
+	eye.position.y = feet+view_height
+	eye.rotation = Vector3(-0.36,0,0)
+	vertical_speed = 0
+	grounded = true
+	worker.pose(self,0)
+	update_pile()
+	rebuild()
+	notice = "Fresh dirt. The shovel forgives you."
+	notice_time = 3

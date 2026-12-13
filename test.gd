@@ -68,6 +68,9 @@ func run():
 	var extras := check_extras(game)
 	print("Bobbing, hidden menu and unlimited shovel: ",extras)
 	ok = ok and extras
+	var features := check_new_features(game)
+	print("Overlaps, bike, five-step reset: ",features)
+	ok = ok and features
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -82,6 +85,7 @@ func check_design(game, kind: int, tier: float) -> bool:
 	game.clear_design()
 	game.wait_release = false
 	game.heights = game.original.duplicate()
+	game.packed.fill(0)
 	game.loose.clear()
 	game.spare_soil = 0.0
 	game.radius = 1.0
@@ -136,6 +140,7 @@ func check_design(game, kind: int, tier: float) -> bool:
 func check_overfill(game) -> bool:
 	game.clear_design()
 	game.heights = game.original.duplicate()
+	game.packed.fill(0)
 	game.loose.clear()
 	game.spare_soil = 0.0
 	game.scoops.clear()
@@ -271,6 +276,7 @@ func check_extras(game) -> bool:
 	menu.set_god_mode(true)
 	menu.resume()
 	game.heights = game.original.duplicate()
+	game.packed.fill(0)
 	game.spare_soil = 0
 	game.loose.clear()
 	game.scoops.clear()
@@ -282,6 +288,7 @@ func check_extras(game) -> bool:
 	if not game.scoops.is_empty() or not game.pile.visible: return false
 	for kind in game.JumpPlan.NAMES.size():
 		game.heights = game.original.duplicate()
+		game.packed.fill(0)
 		game.plan = game.JumpPlan.new(game,point,0.3,kind,3.0)
 		if not game.stroke(point,1): return false
 		if absf(game.plan.remaining(game.heights))>0.00001: return false
@@ -321,3 +328,59 @@ func check_terrain(game) -> bool:
 			var idx = (7-z)*game.TILE*(game.TILE+1)+(7-x)*game.TILE
 			if not is_equal_approx(tile[Mesh.ARRAY_VERTEX][idx].y,y): return false
 	return true
+
+func check_new_features(game) -> bool:
+	var menu = game.pause_menu
+	game.reset_map()
+	menu.set_god_mode(true)
+	for pair in [[1,3],[4,2],[3,4],[2,0]]:
+		game.heights = game.original.duplicate()
+		game.packed.fill(0)
+		game.spare_soil = 0
+		for j in 2:
+			var point := Vector3(0.2*j,0,3)
+			var before: PackedFloat32Array = game.heights.duplicate()
+			var mask: PackedByteArray = game.packed.duplicate()
+			var design = game.JumpPlan.new(game,point,0.35*j,pair[j],1.15)
+			game.plan = design
+			game.stroke(point,1)
+			for pass_index in 8:
+				if not game.smooth_jump(point): return false
+			if j==1:
+				var overlap := 0
+				for i in design.cells:
+					if mask[i]!=0:
+						overlap += 1
+						if game.heights[i]+0.00001<before[i]: return false
+				if overlap==0: return false
+	menu.set_god_mode(false)
+	menu.open()
+	menu.open_garage()
+	menu.bike_colour.color = Color.BLUE
+	menu.spawn_button.pressed.emit()
+	var bike = game.bike
+	if paused or not bike.visible or bike.paint.albedo_color!=Color.BLUE or not bike.chase.current: return false
+	var start: Vector3 = bike.position
+	var airborne := false
+	for j in 120:
+		bike.advance(game,1.0/60,1,0,false)
+		airborne = airborne or not bike.on_ground
+	if not airborne or bike.position.z>=start.z-4: return false
+	for j in 90: bike.advance(game,1.0/60,0,1,true)
+	if absf(bike.speed)>0.01 or bike.yaw==0: return false
+	menu.open()
+	menu.open_garage()
+	menu.dismount_button.pressed.emit()
+	if bike.visible or not game.eye.current or not game.shovel.visible: return false
+	var built: PackedFloat32Array = game.heights.duplicate()
+	menu.open()
+	for cancel_at in 5:
+		menu.open_reset()
+		for i in cancel_at: menu.confirm_button.pressed.emit()
+		menu.cancel_button.pressed.emit()
+		if game.heights!=built or not menu.main.visible: return false
+	menu.open_reset()
+	for i in 5:
+		if game.heights!=built or menu.reset_stage!=i: return false
+		menu.confirm_button.pressed.emit()
+	return not paused and game.heights==game.original and game.history.is_empty() and game.packed.count(1)==0 and game.loose.is_empty()

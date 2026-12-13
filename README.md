@@ -11,7 +11,15 @@ A first-person mountain bike trail sculpting sandbox in a 64 × 64 metre alpine 
 - Scroll to resize the shovel area from 0.25 to 2 metres. Hold F for freehand smoothing.
 - Z undoes a stroke. Escape pauses the game. Settings adjusts vertical field of view from 60° to 100°, view bobbing from 0% (off) to 100% (default 55%), and master volume from 0% (mute) to 100%. Enable **Show FPS** in Settings to display the frame rate in the top right. It starts off. Open **Settings → Controls** to change your keyboard and mouse bindings, turn on toggle crouch or toggle sprint independently, or reset the defaults. Select an action and press the new key or button. Occupied keys swap. Escape cancels a rebind. Back saves your preferences. The design picker and menu shortcuts stay fixed.
 
-Terrain resets on exit. This prototype focuses on shaping dirt. Riding and scoring are future work.
+Terrain resets on exit. **Esc → Reset map** restores the clearing without leaving the game. You can cancel at any of the five prompts. The final reset clears undo history and keeps your settings.
+
+## Test ride
+
+Open **Esc → Bike garage**, pick a colour for the frame, rims and helmet, then select **Spawn and ride**. You'll start where you're standing, facing the same way. The bike follows the slope and can launch off a lip at speed.
+
+- **W** pedals, **S** slows down and reverses, and **A / D** steer.
+- Hold **Ctrl** or **C** to brake. Tap **Space** to hop.
+- Return to **Bike garage** to change colour or select **Back to building** to pick up your shovel where you stopped.
 
 ## Build jumps and berms
 
@@ -20,6 +28,8 @@ Terrain resets on exit. This prototype focuses on shaping dirt. Riding and scori
 3. Right-click inside the outline to spread scoops across the design. The dirt meter counts soil already there and any holes you need to fill.
 4. When the outline turns green, hold **E** over it for eight smoothing strokes. The terrain takes the exact shape on the last stroke. Smoothing collects surplus dirt and applies it automatically to your next design. Spare soil resets when you leave the game.
 5. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
+
+Where two designs overlap, the higher finished surface wins. You can still dig into the join or smooth it by hand.
 
 ## Codex Cloud
 

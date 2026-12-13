@@ -49,6 +49,10 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			footprint[i] = true
 			cells.append(i)
 			var h := surface(world.original[i],d)
+			# Keep compacted trail under the new feature. Loose starting
+			# scoops still count as fill, never as a permanent bump.
+			if world.packed[i]!=0:
+				h = maxf(h,foundation(world,i))
 			target.append(h)
 			required += (h-world.original[i])*area
 
@@ -116,9 +120,22 @@ func shape(heights: PackedFloat32Array, passes_left: int) -> float:
 		released += before-heights[i]
 	return released*area
 
+func foundation(world, i: int) -> float:
+	var base: float = world.heights[i]
+	if world.loose.has(i):
+		for layer in world.loose[i].values():
+			base -= layer
+	return base
+
 func wire_point(world, u: float, t: float) -> Vector3:
 	var p := trail_point(u,t)
-	p.y = surface(world.elevation(p,world.original),p-center)+0.035
+	p.y = surface(world.elevation(p,world.original),p-center)
+	var x := clampi(roundi(p.x/world.STEP)+world.HALF,0,world.N-1)
+	var z := clampi(roundi(p.z/world.STEP)+world.HALF,0,world.N-1)
+	var i: int = z*world.N+x
+	if world.packed[i]!=0:
+		p.y = maxf(p.y,foundation(world,i))
+	p.y += 0.035
 	return p
 
 func draw(world, mesh: ImmediateMesh):
