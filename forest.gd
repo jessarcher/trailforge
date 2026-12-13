@@ -11,7 +11,9 @@ var shovel := Node3D.new()
 var marker := ImmediateMesh.new()
 var hud := Label.new()
 var radius := 1.0
-var dirt := 0.0
+const SCOOP_LIMIT = 3
+var scoops: Array[float] = []
+var pile := MeshInstance3D.new()
 var cooldown := 0.0
 var history := []
 
@@ -55,6 +57,17 @@ func _ready():
 	shovel.rotation.x = 1.16
 	cylinder(shovel,Vector3.ZERO,0.027,0.027,0.85,"cc8949")
 	cylinder(shovel,Vector3(0,-0.52,0),0.13,0.095,0.28,"829197").scale.z = 0.2
+	# The blade's local -Z face points up towards the player.
+	var mound := SphereMesh.new()
+	mound.radial_segments = 9
+	mound.rings = 5
+	pile.mesh = mound
+	var soil := StandardMaterial3D.new()
+	soil.albedo_color = Color("904f28")
+	pile.material_override = soil
+	pile.position = Vector3(0,-0.54,-0.019)
+	shovel.add_child(pile)
+	update_pile()
 	var ring := MeshInstance3D.new()
 	ring.mesh = marker
 	var ink := StandardMaterial3D.new()
@@ -117,7 +130,15 @@ func elevation(p: Vector3) -> float:
 		return heights[i]*(1-a-b)+heights[i+1]*a+heights[i+N]*b
 	return heights[i+N+1]*(a+b-1)+heights[i+1]*(1-b)+heights[i+N]*(1-a)
 
-func stroke(p: Vector3, mode: int):
+func update_pile():
+	pile.visible = not scoops.is_empty()
+	if pile.visible:
+		var fill := float(scoops.size())/SCOOP_LIMIT
+		pile.scale = Vector3(0.11+0.11*fill,0.07+0.05*fill,0.025+0.17*fill)
+
+func stroke(p: Vector3, mode: int) -> bool:
+	if (mode==-1 and scoops.size()>=SCOOP_LIMIT) or (mode==1 and scoops.is_empty()):
+		return false
 	var points := {}
 	var total := 0.0
 	for z in range(1,N-1):
@@ -127,13 +148,16 @@ func stroke(p: Vector3, mode: int):
 				var weight := (1-d*d)**2
 				points[z*N+x] = weight
 				total += weight
-	if total==0 or (mode==1 and dirt<=0):
-		return
+	if total==0:
+		return false
 	var volume := minf(0.14,total*STEP*STEP*0.22)
-	if mode==1:
-		volume = minf(dirt,volume)
 	var before := heights.duplicate()
-	history.append([before,dirt])
+	history.append([before,scoops.duplicate()])
+	# Preserve each scoop's actual volume even if the brush changes.
+	if mode==-1:
+		scoops.append(volume)
+	elif mode==1:
+		volume = scoops.pop_back()
 	if history.size()>60:
 		history.pop_front()
 	for i in points:
@@ -143,8 +167,9 @@ func stroke(p: Vector3, mode: int):
 				heights[i] += (before[i+offset]-before[i])*minf(points[i],points.get(i+offset,0.0))*0.22
 		else:
 			heights[i] += mode*volume*points[i]/(total*STEP*STEP)
-	dirt = maxf(0,dirt-mode*volume)
+	update_pile()
 	rebuild()
+	return true
 
 func _input(event):
 	if event.is_action_pressed("ui_cancel"):
@@ -163,7 +188,8 @@ func _input(event):
 	if event is InputEventKey and event.pressed and event.keycode==KEY_Z and history:
 		var last = history.pop_back()
 		heights = last[0]
-		dirt = last[1]
+		scoops = last[1]
+		update_pile()
 		rebuild()
 
 func _process(dt):
@@ -178,7 +204,7 @@ func _process(dt):
 	cooldown = maxf(0,cooldown-dt)
 	shovel.rotation.x = 1.16+0.45*sin(PI*cooldown/0.25)
 	marker.clear_surfaces()
-	hud.text = "TRAILFORGE    /    Soil %.2f m³    /    Radius %.2f m\nWASD  Walk     Left  Dig     Right  Deposit     E  Smooth     Wheel  Size     Z  Undo     Esc  Cursor" % [dirt,radius]
+	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Left  Dig     Right  Deposit     E  Smooth     Wheel  Size     Z  Undo     Esc  Cursor" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
 	for step in range(1,121):
 		var p := eye.position-eye.basis.z*step*0.05
 		if maxf(absf(p.x),absf(p.z))>15.75:
@@ -193,7 +219,6 @@ func _process(dt):
 		marker.surface_end()
 		if cooldown<=0:
 			var mode := int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))-int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
-			if mode or Input.is_key_pressed(KEY_E):
-				stroke(p,mode)
+			if (mode or Input.is_key_pressed(KEY_E)) and stroke(p,mode):
 				cooldown = 0.25
 		break

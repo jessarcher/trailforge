@@ -5,7 +5,7 @@ A first-person mountain bike trail sculpting sandbox. Walk to the side of the tr
 [Download the latest Windows build](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-Windows.zip). Extract the ZIP and launch Trailforge.exe, or open project.godot in Godot 4.7.2 and press F5.
 
 - WASD moves and mouse aims. The yellow ring shows the affected area.
-- Hold left mouse to dig and right to deposit collected soil.
+- Hold left mouse to dig up to three scoops. Right mouse deposits one scoop per stroke. Hold to empty the shovel.
 - Scroll to resize the shovel area. Hold E to smooth.
 - Z undoes a stroke. Escape frees the pointer. Click to resume.
 
