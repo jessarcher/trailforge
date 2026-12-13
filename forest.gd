@@ -6,6 +6,7 @@ const STEP = 0.125
 const FULL_EXTENT = HALF*STEP
 const START_EXTENT := 24.0
 var career := preload("res://career.gd").new()
+var park := preload("res://park.gd").new()
 var progress := preload("res://trail_progress.gd").new()
 var EXTENT: float:
 	get: return START_EXTENT if level()==0 and not course else FULL_EXTENT
@@ -16,7 +17,7 @@ var ready_to_save := false
 var scoop_limit: int:
 	get: return career.CAPACITY[level()]
 var stroke_time: float:
-	get: return 0.125 if level()==4 else 0.25
+	get: return 0.09 if park.world and park.bucket else (0.125 if level()==4 else 0.25)
 
 func level() -> int:
 	return 4 if pause_menu.god_mode else career.stage
@@ -95,6 +96,7 @@ var notice := ""
 var notice_time := 0.0
 
 func _ready():
+	if career.path!="": pause_menu.saves.select_paths(self)
 	map_id = career.load_game()
 	pause_menu.current_map = map_id
 	pause_menu.career = career
@@ -154,6 +156,7 @@ func _ready():
 	shovel.add_child(pile)
 	for part in shovel.get_children():
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tools.make_bucket(shovel)
 	update_pile()
 	var ring := MeshInstance3D.new()
 	ring.mesh = marker
@@ -184,6 +187,9 @@ func _ready():
 	timber.setup(self)
 	eye.make_current()
 	pause_menu.setup(eye,shovel)
+	add_child(park)
+	park.setup(self)
+	pause_menu.park_menu.setup(park,pause_menu)
 	pause_menu.ride_requested.connect(start_ride)
 	pause_menu.dismount_requested.connect(stop_ride)
 	pause_menu.reset_requested.connect(reset_map)
@@ -198,6 +204,7 @@ func _ready():
 	pause_menu.god_mode_changed.connect(change_access)
 	add_child(progress)
 	add_child(jumps)
+	pause_menu.saves.setup_indicator(self)
 	bike.motion_reset.connect(jumps.reset_attempt)
 	bike.jump_landed.connect(func(result: Vector3): jumps.record(result,map_id==BigAir.MAP))
 	career.restore(self)
@@ -349,7 +356,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 	if guided and missing<=0.00001:
 		return false
 	# A full scoop needs enough space to avoid creating a needle of dirt.
-	var brush := radius
+	var brush := maxf(radius,1.6) if park.bucket and mode==-1 else radius
 	if mode==1 and not guided and not pause_menu.god_mode:
 		brush = maxf(radius,sqrt(3*scoops.back()/(PI*0.28)))
 	var points := {}
@@ -363,7 +370,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 				total += weight
 	if total==0:
 		return false
-	var volume := minf(JumpPlan.SCOOP,total*STEP*STEP*0.22)
+	var volume := minf(JumpPlan.SCOOP*(4 if park.bucket else 1),total*STEP*STEP*0.22)
 	remember(plan.cells if guided else PackedInt32Array(points.keys()))
 	# The unlimited shovel leaves the normal inventory intact, including on undo.
 	if mode==-1 and not pause_menu.god_mode:
@@ -430,6 +437,18 @@ func _input(event):
 			menu_input(event)
 		else:
 			drone.pointer(event)
+		return
+	if controls.pressed(event,"Park") and park.allowed:
+		if park.mode==park.Mode.RECORD:
+			park.finish_recording()
+		else:
+			bike.cancel_hop()
+			pause_menu.open()
+			pause_menu.park_menu.open()
+		return
+	if park.active and (park.mode==park.Mode.GUEST or park.countdown>0) and not event.is_action_pressed("ui_cancel"): return
+	if park.allowed and not park.active and park.data.lift and controls.pressed(event,"Bike lift"):
+		park.lift()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if course and bike.visible and event.keycode==KEY_R:
@@ -535,9 +554,6 @@ func _process(dt):
 	if flying and not choosing:
 		hud.text = "GOD MODE    /    "+("NOCLIP" if noclip else "FLIGHT")
 		hints.text = "%s   Rise (double tap to land)      %s   Descend      %s   Boost      %s   Toggle noclip" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint"),controls.label("Noclip")]
-	if career.dirty and not course:
-		career.elapsed += dt
-		if career.elapsed>=4: career.save(self)
 	var size := get_viewport().get_visible_rect().size
 	var full := pause_menu.hud_mode.selected==0
 	progress.visible = full and not choosing
@@ -555,10 +571,24 @@ func _process(dt):
 	guide.visible = guide.visible and full and not timber.equipped
 	alerts.visible = alerts.visible and full and not choosing and not bike.visible
 	fps.visible = full and pause_menu.show_fps.button_pressed
-	timber.update_bar(full and not guide.visible,size)
-	if view.external and not choosing and not bike.visible: view.position_camera()
+	timber.update_bar(full and not guide.visible and not park.active,size)
+	pause_menu.saves.tick(self,dt)
+	if view.external and not choosing and not bike.visible and not park.active: view.position_camera()
 
 func tick(dt):
+	if park.active:
+		var dt_ride := minf(dt,0.1)
+		if park.countdown>0:
+			park.countdown = maxf(0,park.countdown-dt_ride)
+			hud.text = "BIKE PARK    /    "+("GO!" if park.countdown==0 else str(ceili(park.countdown)))
+			hints.text = "Follow the mint gates and finish under the gold arch." if park.mode!=park.Mode.RECORD else "Ride your line, then press "+controls.label("Park")+" to save it."
+			return
+		if park.mode==park.Mode.GUEST:
+			hud.text = "GUEST RUN    /    %s     •     %d km/h" % [park.GUESTS[park.profile],roundi(park.guest.speed*3.6)]
+			hints.text = controls.label("Park")+"   Bike park    •    Watch for tight corners and rough landings"
+			park.drive_guest(dt_ride)
+			park.step(dt_ride)
+			return
 	if view.boarding:
 		view.step(minf(dt,0.1))
 		hud.text = "MOUNTING" if view.mounting else "DISMOUNTING"
@@ -573,6 +603,9 @@ func tick(dt):
 		var grounded_before := bike.on_ground
 		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
 			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
+		if park.active:
+			if controls.held("Alt crouch") or controls.held("Dig") or controls.held("Deposit"): park.braked = true
+			park.step(minf(dt,0.1))
 		if not course and not pause_menu.god_mode and not bike.crashed and (grounded_before or bike.on_ground):
 			var old_stage := career.stage
 			career.ride(map_id,before,bike.position)
@@ -599,6 +632,8 @@ func tick(dt):
 			hud.text += "     •     %d° lift" % roundi(rad_to_deg(bike.wheelie))
 		else:
 			hints.text += "     Hold rear brake + steer to drift"
+		if park.mode==park.Mode.RECORD and bike.on_ground:
+			hints.text = "Ride at least 20 m    •    "+controls.label("Park")+"   Save finish gate     •     Esc   Options"
 		if bike.crashed:
 			hud.text = "WIPEOUT    /    "+bike.reason
 			hints.text = "Getting back on the bike…"
@@ -623,15 +658,17 @@ func tick(dt):
 	var swing := sin(PI*clampf(cooldown/stroke_time,0,1))
 	shovel.rotation.x = 1.68-swing*(0.5 if swing_mode<0 else 0.32)
 	shovel.rotation.z = 0.32+swing*(0.95 if swing_mode>0 else -0.13)
+	tools.set_bucket(shovel,pile,park.bucket,swing)
 	marker.clear_surfaces()
 	if timber.equipped:
 		timber.use_axe(dt)
 		return
 	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
+	var dig_radius := maxf(radius,1.6) if park.bucket else radius
 	var load_text := "%d/%d scoops" % [scoops.size(),scoop_limit]
 	if pause_menu.god_mode:
 		load_text = "∞   GOD MODE"
-	hud.text = "TRAILFORGE    /    %s     •     %s     •     %.2f m" % [stance,load_text,radius]
+	hud.text = "TRAILFORGE    /    %s     •     %s     •     %.2f m" % [stance,load_text,dig_radius]
 	hints.text = "%s   Dig      %s   Place      Hold %s   Design      %s   Drone      %s   Smooth      %s   Undo      Esc   Menu" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Drone"),controls.label("Smooth"),controls.label("Undo")]
 	hints.visible = not guide.visible
 	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==scoop_limit)
@@ -645,7 +682,7 @@ func tick(dt):
 			continue
 		marker.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 		for j in 65:
-			var v := p+Vector3(cos(j*TAU/64),0,sin(j*TAU/64))*radius
+			var v := p+Vector3(cos(j*TAU/64),0,sin(j*TAU/64))*dig_radius
 			v.y = elevation(v)+0.035
 			marker.surface_add_vertex(v)
 		marker.surface_end()
@@ -717,6 +754,7 @@ func show_guide():
 			guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design")
 		else:
 			var loads := 1 if pause_menu.god_mode else plan.fill_scoops(missing)
+			if park.bucket: loads = ceili(loads/4.0)
 			guide.text += "Add %d full scoop%s inside the outline with %s" % [loads,"" if loads==1 else "s",controls.label("Deposit")]
 		guide.text += "\n%s  Cancel design     •     %.2f m³ spare soil" % [controls.label("Cancel plan"),spare_soil]
 		var offset := plan.center-eye.position
@@ -970,6 +1008,7 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 
 func start_ride(index: int, colours: Array, person := 0, fit := 1):
 	set_flight(false)
+	park.cancel()
 	var starting := not bike.visible
 	var walking := get_viewport().get_camera_3d().transform
 	timber.equip(false)
@@ -988,6 +1027,7 @@ func start_ride(index: int, colours: Array, person := 0, fit := 1):
 	if starting and pause_menu.animate: view.begin(true,walking)
 
 func stop_ride(animate := true):
+	park.cancel()
 	if not bike.visible: return
 	if animate and pause_menu.animate and not bike.crashed:
 		var walking := Transform3D(Basis.from_euler(Vector3(-0.36,bike.yaw,0)),bike.position)
@@ -1017,7 +1057,9 @@ func stop_ride(animate := true):
 
 func reset_map():
 	set_flight(false)
-	if not switching and not course: career.reset_map(map_id)
+	if not switching and not course:
+		park.reset_map()
+		career.reset_map(map_id)
 	stop_ride(false)
 	timber.equip(false)
 	timber.logs = 0
@@ -1098,6 +1140,8 @@ func make_terrain():
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
 	if index<0 or index>=pause_menu.MAPS.size(): return
+	park.cancel()
+	park.message = ""
 	set_flight(false)
 	if index==map_id:
 		if bike.visible:
@@ -1220,6 +1264,7 @@ func show_area():
 		chunks[id].visible = maxf(absf(cx),absf(cz))<EXTENT
 
 func change_access(god: bool):
+	if god: park.cancel()
 	if not god: set_flight(false)
 	if not god and not career.available(map_id): switch_map(0)
 	if displayed_extent!=EXTENT:

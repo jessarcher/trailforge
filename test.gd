@@ -13,9 +13,15 @@ func run():
 	game.jumps.path = "user://jump-test-%d.cfg" % OS.get_process_id()
 	root.add_child(game)
 	game.controls.reset()
+	var events := check_park(game)
+	print("Park guests, ghost laps, unlocks, slots, manual save and autosave: ",events)
+	game.career = load("res://career.gd").new()
+	game.career.path = ""
+	game.pause_menu.career = game.career
+	game.reset_map()
 	var start = game.elevation(Vector3.ZERO)
 	game.stroke(Vector3.ZERO,-1)
-	var ok = game.elevation(Vector3.ZERO)<start and game.scoops.size()==1 and game.pile.visible
+	var ok = events and game.elevation(Vector3.ZERO)<start and game.scoops.size()==1 and game.pile.visible
 	var target = Vector3(3,0,2)
 	var base = game.elevation(target)
 	game.stroke(target,1)
@@ -1358,3 +1364,90 @@ func check_summit(game) -> bool:
 	other.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.jumps.path))
 	return persisted and game.map_id==0 and game.EXTENT==24 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0
+
+func check_park(game) -> bool:
+	var park = game.park
+	var menu = game.pause_menu
+	var bike = game.bike
+	menu.open()
+	menu.park_menu.open()
+	for tab in 4: menu.park_menu.page(tab)
+	menu.park_menu.close()
+	menu.resume()
+	# Mark the route from the starter spawn, with a slower reference ghost.
+	if not park.begin(park.Mode.RECORD): return false
+	park.countdown = 0
+	park.finish_recording()
+	if not park.active: return false
+	for frame in 360:
+		bike.advance(game,1.0/60,0.7,0,false)
+		park.step(1.0/60)
+		if park.distance>=26: break
+	key(game,KEY_P)
+	if park.active or not park.has(0) or park.route.gates.size()!=2: return false
+	for guest in 3:
+		if not park.begin(park.Mode.GUEST,guest): return false
+		for frame in 720:
+			game.tick(1.0/60)
+			if not park.active: break
+		if park.active or not bike.visible or not bike.chase.current: return false
+	if not park.has(2) or not park.has(4) or not park.route.has("pro"): return false
+	for race in 2:
+		if not park.begin(park.Mode.RACE): return false
+		park.countdown = 0
+		for frame in 360:
+			bike.advance(game,1.0/60,1,0,false)
+			park.step(1.0/60)
+			if not park.active: break
+		if park.active or park.data.credits!=800 or not park.has(6): return false
+	if park.route.best.result>=park.route.result or park.has(11): return false
+	park.buy(0)
+	park.buy(0)
+	park.buy(1)
+	if park.data.credits!=0 or not park.bucket or not park.data.lift: return false
+	park.lift()
+	if bike.position.distance_to(park.route.points[0])>0.01: return false
+	game.stop_ride(false)
+	if not game.stroke(Vector3.ZERO,-1) or game.scoops[-1]<0.55: return false
+	var slots = menu.saves
+	var previous: String = slots.prefix
+	slots.prefix = "user://unit-%d-" % OS.get_process_id()
+	game.career.path = slots.file(0)
+	slots.tick(game,119.9)
+	if FileAccess.file_exists(game.career.path): return false
+	var before_save: String = game.career.toast
+	slots.tick(game,0.11)
+	if not FileAccess.file_exists(game.career.path) or not slots.indicator.visible: return false
+	if game.career.toast!=before_save: return false
+	slots.tick(game,2.9)
+	if not slots.indicator.visible: return false
+	slots.tick(game,0.11)
+	if slots.indicator.visible: return false
+	game.career.park.credits = 72
+	menu.save_enabled = true
+	slots.manual()
+	menu.save_enabled = false
+	var loaded = load("res://career.gd").new()
+	loaded.path = game.career.path
+	if loaded.load_game()!=0 or loaded.park.credits!=72 or not loaded.park.lift: return false
+	if loaded.park.routes[0].best.result!=park.route.best.result: return false
+	var config := ConfigFile.new()
+	slots.unlocked[0] = true
+	slots.active = 3
+	slots.store(config)
+	var copy = load("res://save_slots.gd").new()
+	copy.read(config)
+	var separate: bool = copy.active==3 and not copy.unlocked[3] and copy.unlocked[0]
+	copy.free()
+	for i in 5:
+		if i>0 and FileAccess.file_exists(slots.file(i)): return false
+		if slots.file(i)==slots.file(i,true): return false
+	DirAccess.remove_absolute(game.career.path)
+	DirAccess.remove_absolute(menu.settings_path)
+	slots.prefix = previous
+	slots.active = 0
+	slots.unlocked[0] = false
+	game.career.path = ""
+	game.reset_map()
+	if not park.route.is_empty() or not park.has(6): return false
+	return separate

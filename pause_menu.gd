@@ -72,6 +72,8 @@ var settings_path := "user://view.cfg"
 var save_enabled := true
 var controls := preload("res://controls.gd").new()
 var main := VBoxContainer.new()
+var saves := preload("res://save_slots.gd").new()
+var park_menu := preload("res://park_menu.gd").new()
 var settings := VBoxContainer.new()
 var slider := HSlider.new()
 var readout := Label.new()
@@ -115,7 +117,8 @@ func setup(eye: Camera3D, shovel: Node3D):
 			logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			logo.custom_minimum_size.y = 113
+			logo.custom_minimum_size.y = 84
+			main.add_theme_constant_override("separation",8)
 			page.add_child(logo)
 		var title := Label.new()
 		title.text = "PAUSED" if page==main else "SETTINGS"
@@ -124,7 +127,23 @@ func setup(eye: Camera3D, shovel: Node3D):
 		title.add_theme_color_override("font_color",Color("ffd781"))
 		page.add_child(title)
 	resume_button = button(main,"Resume",resume)
+	var files := HBoxContainer.new()
+	main.add_child(files)
+	files.add_theme_constant_override("separation",8)
+	var save := Button.new()
+	files.add_child(save)
+	save.text = "Save game"
+	save.add_theme_font_size_override("font_size",18)
+	save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var browse := button(files,"Saves",saves.open)
+	browse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_child(saves)
+	saves.setup(self,save)
+	saves.hide()
 	settings_button = button(main,"Settings",open_settings)
+	panel.add_child(park_menu)
+	park_menu.hide()
+	button(main,"Bike park",park_menu.open).modulate = Color("99ffdc")
 	button(main,"Bike garage",open_garage)
 	button(main,"Choose map",open_maps)
 	setup_maps(panel)
@@ -153,7 +172,8 @@ func setup(eye: Camera3D, shovel: Node3D):
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(settings_path):
 		config.load(settings_path)
-	set_unlock(config.get_value("secrets","god_mode_unlocked",false))
+	saves.read(config)
+	set_unlock(saves.unlocked[saves.active])
 	rider_choice.select(clampi(config.get_value("rider","model",0),0,1))
 	for i in 2:
 		rider_sizes[i] = clampi(config.get_value("rider","size_%d" % i,rider_sizes[i]),0,2)
@@ -380,8 +400,8 @@ func close_controls():
 	settings.show()
 	slider.grab_focus()
 
-func save_settings():
-	if not save_enabled: return
+func save_settings(update_unlock := true) -> Error:
+	if not save_enabled: return ERR_UNAVAILABLE
 	var config := ConfigFile.new()
 	config.set_value("rider","model",rider_choice.selected)
 	for i in 2:
@@ -397,8 +417,11 @@ func save_settings():
 	config.set_value("view","show_fps",show_fps.button_pressed)
 	config.set_value("audio","volume",volume.value)
 	controls.store(config)
-	config.set_value("secrets","god_mode_unlocked",god_unlocked)
-	config.save(settings_path)
+	if update_unlock: saves.unlocked[saves.active] = god_unlocked
+	saves.store(config)
+	var error := config.save(settings_path+".new")
+	if error!=OK: return error
+	return DirAccess.rename_absolute(settings_path+".new",settings_path)
 
 func back():
 	save_settings()
@@ -433,6 +456,7 @@ func fade_menu(opening: bool):
 	if not opening: fade.tween_callback(hide)
 
 func open():
+	saves.button.text = "Save game   •   %d" % (saves.active+1)
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	fade_menu(true)
@@ -457,7 +481,11 @@ func _input(event):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if garage.visible or confirmation.visible or maps.visible:
+		if saves.visible:
+			saves.close()
+		elif park_menu.visible:
+			park_menu.close()
+		elif garage.visible or confirmation.visible or maps.visible:
 			close_trail_menu()
 		elif puzzle.visible:
 			close_puzzle()

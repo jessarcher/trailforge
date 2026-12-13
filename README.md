@@ -25,6 +25,26 @@ The game starts in fullscreen by default. Use **Esc → Settings → Window mode
 
 The **3D resolution** slider offers Native and nine presets including **1440 × 1080**. The game preserves the selected aspect ratio, so some displays will show black bars. The 3D render scale ranges from 25% to 200% of the available viewport. Use **HUD → Full, Speed only or Hidden** to choose how much you see. Speed only shows km/h while riding and hides the building HUD. Menus and tool aiming stay available.
 
+## Save games
+
+**Esc → Save game** overwrites the active slot. Trailforge also autosaves every two minutes of play and saves after major milestones. A three-second glow around the Trailforge icon in the bottom-left marks each timed autosave. **Esc → Saves** shows five local slots. Existing players start in Slot 1 with their previous progress.
+
+- Choose **New game** on an empty row for a fresh starter clearing. **Play** switches to an existing career. Switching saves your current game first.
+- **Restart** asks before clearing the selected slot, including God Mode discovery, records, upgrades and earnings. Controls, sound and display settings are shared.
+- Each slot keeps your terrain, inventory, progression, recorded park routes, ghosts and records. You return to the map spawn. Finish any active run or outline before switching. Undo history stays in the current session.
+
+## Run a bike park
+
+Press **P** or open **Esc → Bike park** on a career map. Choose the bike you want in the garage before starting. Use the full HUD for timing and gate progress.
+
+1. Face down your trail and choose **Record from here**. Wait for the countdown, ride at least 20 m and press **P** on the ground at least 12 m from your start. Your ride sets the gates and the first ghost. You can keep one recorded line on each career map. Saving a replacement keeps your builds and contract rewards.
+2. Open **Guest riders** and watch Mia, Kai or Zoe ride. Each aims for a different speed, steering along your recorded line using the live terrain and bike physics. Their reports identify problem spots. Reshape the trail and try again.
+3. Choose **Race from start** to chase your quickest run. Pass between each pair of mint poles in order and finish on the ground under the gold arch. A negative split means you're ahead. Use **Esc → Bike park → End run** to abandon an attempt.
+4. **Contracts** pay once per map. Try a brakeless lap, link two jumps or land a 360°. After seven contracts on a map, have Zoe test a long route and beat her time for the Park Cup. Long routes start at 60 m in Alpine, 85 m on Gumtree and 110 m on Gravity. Finish all 36 contracts for Park legend.
+5. Buy **Upgrades** with the earnings. Toggle the power bucket for faster digging with four times the scoop volume. The bike lift returns you to your recorded start with **R** outside an event. Both are instant tools. A lease opens the next area early, or you can use the original unlocks below.
+
+God Mode pauses park events. Switching maps cancels an active run. Resetting a map removes its recorded route, ghost and guest reports. Earned contracts and upgrades remain.
+
 ## Progress and Sandbox
 
 The bar at the top of the **Full** HUD shows your next goal. Use **Esc → Settings → Third-person walking** to see your builder on foot.
@@ -39,7 +59,7 @@ The bar at the top of the **Full** HUD shows your next goal. Use **Esc → Setti
 
 Finish dirt features by smoothing the outline, or place a timber build. Ride over each finished feature to count it once. The first five can count toward 25. For the final challenge, build three new features per map with the centre of one within 16 m of both others. You can visit the maps in any order.
 
-After you solve the hidden trail puzzle once, a **God Mode** switch stays in the pause menu on that device. Each session starts with the switch off. Earlier builds didn't save the unlock, so enter the code once more after updating.
+After you solve the hidden trail puzzle once, a **God Mode** switch stays in the pause menu for that save slot. Each session starts with the switch off.
 
 God Mode temporarily opens every map, design, tool and Sandbox perk. It also gives unlimited logs and dirt, and one deposit fills an outline. Your edits stay on the map. Career credit pauses until you turn God Mode off. If your current map is still locked, you return to Alpine Clearing.
 

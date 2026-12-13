@@ -131,6 +131,7 @@ func equip(use_axe: bool):
 	if game.view.world: game.view.refresh()
 
 func update_bar(visible_hud: bool, size: Vector2):
+	slots[0].text = "1   Power bucket" if game.park.bucket else "1   Shovel"
 	slots[1].visible = game.level()>0
 	slots[2].visible = game.level()>0
 	bar.visible = visible_hud and not game.bike.visible and not game.choosing

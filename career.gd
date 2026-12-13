@@ -16,18 +16,18 @@ var trails := [[],[],[]]
 var finished := [false,false,false]
 var path := "user://trailforge-v1.save"
 var dirty := false
-var elapsed := 0.0
 var toast := ""
 var toast_time := 0.0
 var first_ride := 0.0
 var archived := {}
+var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"power":false}
 
 func available(index: int) -> bool:
 	return index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]
 
 func unlock(level: int):
 	stage = level
-	announce(("You beat Trailforge!    " if stage==4 else "Unlocked    /    ")+REWARDS[stage],6.0)
+	announce(("Sandbox open!    " if stage==4 else "Unlocked    /    ")+REWARDS[stage],6.0)
 	dirty = true
 
 func announce(message: String, duration := 2.5):
@@ -183,16 +183,16 @@ func load_game() -> int:
 	finished = data.finished
 	trails = data.trails
 	archived = data.maps
+	park.merge(data.get("park",{}),true)
 	return data.map if available(data.map) else 0
 
 func save(world):
 	if not dirty or path=="": return
-	elapsed = 0
 	snapshot(world)
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"pending":pending,"trails":trails,"finished":finished,"map":0 if world.course else world.map_id,"maps":archived})
+			"pending":pending,"trails":trails,"finished":finished,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:

@@ -26,6 +26,7 @@ var whip_rate := 0.0
 var air_time := 0.0
 # Horizontal span, peak clearance under the bike and elapsed seconds.
 signal jump_landed(result: Vector3)
+signal spin_landed(degrees: int)
 signal motion_reset
 const MIN_FLIGHT := 0.08
 var flight := Vector3.ZERO
@@ -319,6 +320,7 @@ func touchdown(grade: float):
 	if crashed: return
 	# Keep the simulation axes travel-relative. Odd half turns put the
 	# rider backwards on those axes until another 180 or a complete stop.
+	if halves: spin_landed.emit(absi(halves)*180)
 	if halves%2!=0: fakie = not fakie
 	whip = residual
 	# Let the tyres straighten a small whip without changing the line.
