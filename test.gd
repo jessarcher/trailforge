@@ -1419,7 +1419,9 @@ func check_park(game) -> bool:
 	slots.tick(game,0.11)
 	if not FileAccess.file_exists(game.career.path) or not slots.indicator.visible: return false
 	if game.career.toast!=before_save: return false
-	slots.tick(game,2.9)
+	slots.tick(game,0.6)
+	if not is_equal_approx(slots.indicator.modulate.a,0.75): return false
+	slots.tick(game,2.3)
 	if not slots.indicator.visible: return false
 	slots.tick(game,0.11)
 	if slots.indicator.visible: return false

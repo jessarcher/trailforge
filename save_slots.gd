@@ -171,7 +171,7 @@ func tick(game,dt: float):
 	var pulse := 0.5+0.5*cos(TAU*(glow_time-0.6)/1.5)
 	halo.shadow_size = roundi(11+10*pulse)
 	halo.shadow_color = Color(1,0.76,0.32,0.55+0.38*pulse)
-	indicator.modulate.a = smoothstep(0,0.2,3-glow_time)*smoothstep(0,0.55,glow_time)
+	indicator.modulate.a = 0.75*smoothstep(0,0.2,3-glow_time)*smoothstep(0,0.55,glow_time)
 	var bottom: float = game.get_viewport().get_visible_rect().size.y
 	if game.hints.visible: bottom = game.hints.position.y
 	indicator.position = Vector2(22,bottom-67)
