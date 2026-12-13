@@ -3,11 +3,11 @@ extends Node3D
 # Stylised trail bikes. Geometry and travel are gameplay approximations in metres.
 const BIKES = [
 	{"title":"Polygon Siskiu T7  •  2024", "wheel":27.5, "base":1.15, "fork":0.15, "shock":0.14, "seat":0.55, "frame":"171b20", "trim":"f5f5ee"},
-	{"title":"Trek Marlin 7", "wheel":29, "base":1.12, "fork":0.10, "shock":0.0, "seat":0.62, "frame":"17639c", "trim":"82e8ef"},
-	{"title":"Santa Cruz V10", "wheel":29, "base":1.28, "fork":0.20, "shock":0.208, "seat":0.48, "frame":"d74429", "trim":"ffbe55"},
-	{"title":"Polygon Trid ZZ", "wheel":26, "base":1.06, "fork":0.10, "shock":0.10, "seat":0.37, "frame":"694bab", "trim":"d8fa56"},
+	{"title":"Trek Marlin 7", "wheel":29, "base":1.12, "fork":0.10, "shock":0.0, "seat":0.62, "frame":"a4471c", "trim":"18191b"},
+	{"title":"Santa Cruz V10", "wheel":29, "base":1.28, "fork":0.20, "shock":0.208, "seat":0.48, "frame":"152d50", "trim":"ecefea"},
+	{"title":"Polygon Trid ZZ", "wheel":26, "base":1.06, "fork":0.10, "shock":0.10, "seat":0.37, "frame":"e0d8bc", "trim":"343329"},
 	{"title":"Tiny Baby Bike", "wheel":12, "base":0.52, "fork":0.0, "shock":0.0, "seat":0.46, "frame":"ff7caf", "trim":"76fff2"},
-	{"title":"CUBE Stereo Hybrid ONE44", "wheel":29, "base":1.24, "fork":0.15, "shock":0.14, "seat":0.56, "frame":"12746f", "trim":"cbff56", "assist":true}
+	{"title":"CUBE Stereo Hybrid ONE44", "wheel":29, "base":1.24, "fork":0.15, "shock":0.14, "seat":0.56, "frame":"e4e6ea", "trim":"272830", "assist":true}
 ]
 var paint := StandardMaterial3D.new()
 var rim := StandardMaterial3D.new()
@@ -20,6 +20,8 @@ const Hardware = preload("res://racing/hardware.gd")
 var stanchion := StandardMaterial3D.new()
 var decal := StandardMaterial3D.new()
 var spider: Node3D
+var shock_start := -1
+var model_labels: Array[Label3D] = []
 var spec: Dictionary
 var frame: Node3D
 var rider: Node3D
@@ -68,7 +70,11 @@ func configure(index: int, colours: Array, person := 0, size_index := 1):
 	for ink in prints:
 		ink.set_shader_parameter("dye",jersey.albedo_color)
 		ink.set_shader_parameter("accent",trim.albedo_color)
-	if spec == BIKES[index] and person==rider_id and size_index==fit: return
+	if spec == BIKES[index] and person==rider_id and size_index==fit:
+		for badge in model_labels: badge.modulate = trim.albedo_color
+		return
+	shock_start = -1
+	model_labels.clear()
 	rider_id = person
 	fit = size_index
 	spec = BIKES[index]
@@ -99,6 +105,7 @@ func configure(index: int, colours: Array, person := 0, size_index := 1):
 	rider = Node3D.new()
 	frame.add_child(rider)
 	build(index)
+	for badge in model_labels: badge.modulate = trim.albedo_color
 	pose(0,0,PI/2,0)
 
 func tube(parent: Node3D, a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
@@ -196,7 +203,7 @@ func wheel(z: float):
 		part.material_override = rim if is_rim else rubber
 		hub.add_child(part)
 	for side in [-1,1]:
-		ring(hub,side*0.026,radius-0.042,0.008,sidewall)
+		ring(hub,side*0.026,radius-0.027 if spec.get("assist",false) else radius-0.042,0.026 if spec.get("assist",false) else 0.008,sidewall)
 		for i in 3:
 			var angle := i*TAU/3
 			var mark := Vector3(0.031*side,radius-0.034,0).rotated(Vector3.RIGHT,angle)
@@ -221,7 +228,7 @@ func link(hub: int, start: Vector3, end: Vector3, width: float, mat: Material, a
 func build(index: int):
 	rubber.albedo_color = Color("171c20")
 	rubber.roughness = 0.91
-	sidewall.albedo_color = Color("46433b")
+	sidewall.albedo_color = Color("b68356" if index==5 else "373532")
 	paint.metallic = 0.27
 	paint.roughness = 0.31
 	trim.roughness = 0.34
@@ -232,7 +239,7 @@ func build(index: int):
 	alloy.albedo_color = Color("bbc1c2")
 	alloy.metallic = 0.55
 	fabric.albedo_color = Color("35404b")
-	stanchion.albedo_color = Color("cb923b") if spec.fork>=0.14 else Color("838b91")
+	stanchion.albedo_color = Color("cb923b") if index==2 else Color("838b91" if index==1 else "24292c")
 	stanchion.metallic = 0.45
 	stanchion.roughness = 0.23
 	decal.albedo_color = Color("e2be66")
@@ -240,10 +247,10 @@ func build(index: int):
 	wheel(-half_base)
 	wheel(half_base)
 	var bb := Vector3(0,-0.025,0.12)
-	var saddle := Vector3(0,minf(spec.seat-0.08,0.445)+(stature-1)*0.55,0.24)
-	var collar := bb.lerp(saddle,0.82)
-	var stem := Vector3(0,0.455+0.014*(fit-1),0.213-half_base)
-	var bars := Vector3(0,0.637+(stature-1)*0.44,stem.z-0.07-0.016*(fit-1))
+	var saddle := Vector3(0,[0.47,0.51,0.445,0.349,0.37,0.48][index]+(stature-1)*0.55,0.24)
+	var collar := bb.lerp(saddle,[0.76,0.68,0.78,0.72,0.78,0.76][index])
+	var stem := Vector3(0,[0.449,0.422,0.485,0.396,0.362,0.454][index]+0.014*(fit-1),[0.216,0.167,0.241,0.176,0.153,0.221][index]-half_base)
+	var bars := Vector3(0,[0.637,0.605,0.635,0.594,0.563,0.645][index]+(stature-1)*0.44,stem.z-0.07-0.016*(fit-1))
 	var bar_end := grip_offset+0.065
 	grips = bars
 	bars_pivot = Node3D.new()
@@ -259,31 +266,14 @@ func build(index: int):
 	tube(self,pulley,pulley+Vector3.RIGHT*0.005,0.009,alloy)
 	if spec.get("assist",false):
 		# Integrated battery case, mid-drive and charge indicator.
-		tube(frame,bb,stem,0.074,paint)
-		tube(frame,bb.lerp(stem,0.78),stem,0.075,trim)
+		tube(frame,bb.lerp(stem,0.17),bb.lerp(stem,0.72),0.048,rubber)
 		tube(frame,bb+Vector3.LEFT*0.083,bb+Vector3.RIGHT*0.083,0.106,rubber)
 		tube(frame,bb+Vector3.RIGHT*0.084,bb+Vector3.RIGHT*0.086,0.047,trim)
 		for i in 4:
-			var mark := bb.lerp(stem,0.38+i*0.045)+Vector3.RIGHT*0.074
+			var mark := bb.lerp(stem,0.38+i*0.045)+Vector3.RIGHT*0.06
 			oval(frame,mark,Vector3(0.01,0.016,0.016),trim)
-	else:
-		# Broad down tube and a flared head tube junction.
-		var down := Shape.loft(frame,[
-			[-0.5,0.038,0.038],[-0.41,0.04,0.049,-0.014],[-0.32,0.039,0.047,-0.019],
-			[0.25,0.034,0.041,-0.012],[0.42,0.034,0.05],[0.5,0.031,0.037]],paint,20,0,0.69)
-		connect_points(down,bb,stem)
-		for side in [-1,1]:
-			Shape.panel(down,side,[[-0.049,-0.32,0.041],[0.012,-0.28,0.041],[0.026,0.42,0.036],[-0.041,0.42,0.036]],trim)
-			for n in 3:
-				var h := 0.19+0.039*n
-				Shape.panel(down,side,[[-0.044,h,0.039],[0.025,h+0.039,0.039],[0.025,h+0.059,0.039],[-0.044,h+0.02,0.039]],paint)
-	tube(frame,bb,collar,0.023,paint)
 	tube(frame,collar,saddle,0.015,fabric)
 	var steerer := Vector3(0,bars.y-0.035,stem.z+0.05)
-	var top := Shape.loft(frame,[
-		[-0.5,0.024,0.023],[-0.39,0.025,0.025,-0.002],[-0.23,0.021,0.019,-0.023],
-		[0.22,0.022,0.018,-0.018],[0.41,0.031,0.027,-0.006],[0.5,0.035,0.035]],paint,20,0,0.74)
-	connect_points(top,collar,stem.lerp(steerer,0.59))
 	tube(frame,steerer,steerer+Vector3.UP*0.015,0.027,rubber)
 	tube(frame,steerer+Vector3.UP*0.015,steerer+Vector3.UP*0.02,0.022,trim)
 	tube(frame,stem,steerer,0.026,rubber)
@@ -310,9 +300,6 @@ func build(index: int):
 	for s in [-1,1]:
 		var offset: Vector3 = Vector3.RIGHT*0.065*s
 		var crown := stem+offset
-		var bolt := collar+offset*0.38
-		tube(frame,bolt,bolt+offset*0.28,0.026,rubber)
-		tube(frame,bolt+offset*0.28,bolt+offset*0.33,0.014,alloy)
 		tube(frame,saddle+Vector3(0.027*s,-0.024,0.084),saddle+Vector3(0.021*s,-0.021,-0.08),0.005,alloy)
 		var pedal := Node3D.new()
 		frame.add_child(pedal)
@@ -321,19 +308,20 @@ func build(index: int):
 		for edge in [-1,1]:
 			box(pedal,Vector3(0,0,0.046*edge),Vector3(0.111,0.024,0.012),rubber)
 		tube(frame,stem,crown,0.024,rubber)
-		if index==2: tube(frame,crown,bars+offset,0.021,alloy)
+		if index==2:
+			var upper := steerer+offset
+			tube(frame,crown,upper+Vector3.UP*0.022,0.019,stanchion)
+			tube(frame,steerer,upper,0.026,fabric)
 		if spec.fork>0:
-			tube(frame,crown,crown+Vector3.UP*0.031,0.017,stanchion)
-			tube(frame,crown+Vector3.UP*0.031,crown+Vector3.UP*0.04,0.013,jersey)
-		link(0,crown,offset,0.018,stanchion)
-		link(0,crown,offset,0.026,rubber,0.44,1)
-		link(0,crown,offset,0.028,fabric,0.44,0.47)
-		link(0,crown,offset,0.027,trim,0.545,0.765)
-		for n in 3:
-			link(0,crown,offset,0.028,rubber,0.562+n*0.035,0.578+n*0.035)
-		link(0,crown,offset,0.027,stanchion,0.79,0.805)
-		link(1,bb+offset,offset,0.016,paint)
-		link(1,collar+offset*0.35,offset,0.014,trim)
+			tube(frame,crown,crown+Vector3.UP*0.021,0.019,fabric)
+			tube(frame,crown+Vector3.UP*0.021,crown+Vector3.UP*0.026,0.013,alloy)
+			link(0,crown,offset,0.018,stanchion)
+			link(0,crown,offset,0.026,paint if index==5 else rubber,0.44,1)
+			link(0,crown,offset,0.028,fabric,0.44,0.47)
+			for n in 3:
+				link(0,crown,offset,0.027,trim,0.56+n*0.037,0.576+n*0.037)
+		else:
+			link(0,crown,offset,0.019,paint)
 		var bend := bars+Vector3(0.146*s,0.002,-0.022)
 		tube(bars_pivot,bars,bars+Vector3(0.084*s,-0.014,-0.013),0.018,rubber)
 		tube(bars_pivot,bars+Vector3(0.084*s,-0.014,-0.013),bend,0.016,rubber)
@@ -351,19 +339,7 @@ func build(index: int):
 			var pt := lever.lerp(stem,t)+Vector3(-0.058*s,-0.105,-0.079)*sin(PI*t)
 			tube(bars_pivot,last,pt,0.003,rubber)
 			last = pt
-	if spec.shock>0:
-		var mount := bb.lerp(stem,0.55)
-		var rocker := Vector3(0,0.12,-0.325)
-		link(1,mount,rocker,0.018,stanchion)
-		link(1,mount,rocker,0.03,rubber,0.08,0.64)
-		link(1,mount,rocker,0.032,stanchion,0.18,0.24)
-		link(1,mount,rocker,0.034,fabric,0.56,0.72)
-		for s in [-1,1]:
-			var pivot: Vector3 = Vector3.RIGHT*s*0.043
-			link(1,collar+pivot,rocker+pivot,0.021,paint)
-			link(1,mount+pivot,rocker+pivot,0.014,fabric,0.86,1.03)
-			tube(frame,mount,mount+pivot,0.021,paint)
-			tube(frame,mount+pivot,mount+pivot*1.1,0.012,alloy)
+	preload("res://racing/chassis.gd").build(self,index,bb,stem,stem.lerp(steerer,0.62),collar)
 	Racer.new().build(self)
 	for rigid in [frame,bars_pivot,wheel_spin[0],wheel_spin[1],boots[0],boots[1],arms[3],arms[7]]:
 		Shape.batch(rigid)
@@ -381,13 +357,17 @@ func steer(angle: float):
 	bars_pivot.position = grips-bars_pivot.basis*grips
 	wheels[0].rotation.y = angle
 
-func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0, elapsed := 0.0, counterlean := 0.0, gaze := 0.0, whip := 0.0, speed := 0.0):
+func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, crouch := 0.0, elapsed := 0.0, counterlean := 0.0, gaze := 0.0, whip := 0.0, speed := 0.0, off := 0.0):
 	spider.rotation.x = -crank
 	frame.rotation.x = atan2(rear-front,2*half_base)
 	frame.position.y = -(front+rear)*0.5
-	for item in links:
+	for i in links.size():
+		var item: Array = links[i]
 		var a: Vector3 = frame.transform*item[2]
 		var b: Vector3 = wheels[item[1]].transform*item[3]
+		if shock_start>=0 and i>=shock_start:
+			var rest: Vector3 = frame.transform*(item[3]+Vector3.BACK*half_base)
+			b = rest.move_toward(a,rear*0.32)
 		# Keep the fork lowers at a fixed length as the stanchions slide in.
 		if item[1]==0 and item[4]>0:
 			a = b+(a-b).normalized()*0.4977
@@ -395,13 +375,19 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 	# Animate the torso about the hips, then solve limb endpoints in rider space.
 	var pivot := Vector3(0,0.69,0.22)
 	var body_angles := Vector3(0.18*weight-0.145*crouch,gaze*0.32-whip*0.29,-counterlean)
+	# Slide to the left pedal before swinging the right leg over the saddle.
+	var stand := smoothstep(0.54,1.0,off)
+	var sweep := sin(PI*off)
+	body_angles += Vector3(0.57*stand-0.12*sweep,-0.32*off,0.14*sweep)
 	rider.basis = Basis.from_euler(body_angles).scaled(Vector3.ONE*stature)
 	var shift := Vector3(counterlean*0.19,-0.145*crouch,weight*0.118+0.085*crouch)
 	# Drop the hips slightly as the low pedal approaches full extension.
 	var hip_height := pivot.y*stature-0.024*absf(cos(crank))
 	rider.position = Vector3(0,hip_height,0.22)-rider.basis*pivot+shift*stature
+	rider.position += Vector3(-0.31*smoothstep(0.06,0.8,off),0.07*sweep-0.15*stand,-0.07*off)
 	var neck := Racer.NECK
 	head.rotation = Vector3(0.14*crouch-0.14*weight,gaze*0.68,-counterlean*0.31)
+	head.rotation.x -= 0.48*stand
 	head.position = neck-head.basis*neck
 	if braid:
 		braid.rotation = Vector3(-0.18*crouch+0.10*weight-0.32*smoothstep(0,16,speed),-gaze*0.7+counterlean,0)
@@ -414,6 +400,8 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		var flail := sin(elapsed*12+s)*(1-brace)
 		var reach := Vector3(s*(0.56-0.27*brace),1.14+0.24*flail,-0.42-0.11*brace)
 		var hand := (inv*bars_pivot.transform*(grips+Vector3.RIGHT*s*grip_offset)).lerp(reach,fall)
+		if off>0 and j==1:
+			hand = hand.lerp(inv*Vector3(-0.16,0.52,0.08),smoothstep(0.47,1.0,off))
 		var elbow := joint(shoulder,hand,Vector3(0.94*s,0.12,0.80),0.311)
 		joints[j].position = elbow
 		connect_points(arms[j*4],shoulder,elbow)
@@ -427,6 +415,15 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		platforms[j].position = pedal
 		var kick := Vector3(0.21*s,0.11+0.13*flail,0.38+0.24*flail)
 		var foot := (inv*(pedal+Vector3.UP*0.058)).lerp(kick,fall)
+		if off>0:
+			var shoe := pedal+Vector3.UP*0.058
+			var ground := Vector3(-0.32+s*0.12,-radius+0.06,0.12+s*0.08)
+			if j==0:
+				shoe = shoe.lerp(ground,smoothstep(0,0.42,off))
+			else:
+				var arc := smoothstep(0.08,0.93,off)
+				shoe = shoe.lerp(ground,arc)+Vector3(0.26*cos(PI*arc),0.86,0.55)*sin(PI*arc)
+			foot = inv*shoe
 		var hip := Vector3(0.091*s,0.67,0.22)
 		var ankle := foot+inv.basis*Vector3(0,0.047,0.068)
 		var knee := joint(hip,ankle,Vector3(0.21*s,-0.05,-1),0.418)

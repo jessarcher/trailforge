@@ -5,6 +5,8 @@ func _initialize():
 
 func run():
 	var game = load("res://forest.tscn").instantiate()
+	game.career.path = ""
+	game.pause_menu.animate = false
 	root.add_child(game)
 	# Exercise defaults without changing the player's stored settings.
 	game.pause_menu.save_enabled = false
@@ -48,6 +50,18 @@ func run():
 		change += game.heights[i]-game.original[i]
 	ok = ok and absf(change)<0.001
 	print("Three scoops, overflow, undo and deposit: ",ok)
+	var milestones := check_career(game)
+	print("Career, saved terrain, God Mode, mounting and Sandbox: ",milestones)
+	ok = ok and milestones
+	# The rest of the suite starts with fresh maps, including the tree
+	# felled in Gravity Run during the God Mode check.
+	game.parked.clear()
+	game.career = load("res://career.gd").new()
+	game.career.path = ""
+	game.pause_menu.career = game.career
+	game.career.stage = 3
+	game.reset_map()
+	game.change_access(false)
 	for kind in game.JumpPlan.NAMES.size():
 		var required := 0.0
 		for tier in [0.45,1.0,1.37,3.0]:
@@ -340,7 +354,7 @@ func check_extras(game) -> bool:
 	secret.pressed.emit()
 	menu.resume()
 	if menu.god_mode or game.pile.visible or game.stroke(point,1): return false
-	for i in 3:
+	for i in game.scoop_limit:
 		if not game.stroke(point,-1): return false
 	return not game.stroke(point,-1)
 
@@ -951,4 +965,95 @@ func check_straight_and_landing(game) -> bool:
 			bike.advance(track,2,0,0,false)
 			if absf(bike.drift_view)>0.02 or absf(bike.whip)>0.01: return false
 	game.stop_ride()
+	return true
+
+func check_career(game) -> bool:
+	var c = game.career
+	var menu = game.pause_menu
+	var tool = game.timber
+	if game.EXTENT!=24 or game.scoop_limit!=3 or c.stage!=0: return false
+	game.begin_design(Vector3.ZERO)
+	key(game,KEY_8)
+	key(game,KEY_9)
+	if game.drone.more.visible or game.plan.kind!=0 or game.drone.wood.visible: return false
+	if not game.drone.choices[5].disabled or game.drone.choices[4].disabled: return false
+	game.clear_design()
+	game.switch_map(1)
+	key(game,KEY_2)
+	if tool.equipped or game.map_id!=0: return false
+	menu.set_god_mode(true)
+	if game.EXTENT!=96 or game.level()!=4 or not tool.trunks[0].visible: return false
+	game.begin_design(Vector3.ZERO)
+	game.preview(9,0)
+	game.drone.wood.button_pressed = true
+	game.place_design()
+	if game.planks.is_empty() or c.built!=0 or tool.logs: return false
+	game.switch_map(2)
+	if game.map_id!=2: return false
+	key(game,KEY_2)
+	if not tool.equipped: return false
+	tool.chop(0)
+	if not tool.felled.has(0): return false
+	menu.set_god_mode(false)
+	if game.map_id!=0 or game.level()!=0 or game.scoop_limit!=3 or tool.equipped: return false
+	if game.planks.is_empty() or c.ridden or c.built: return false
+	game.reset_map()
+	for j in 5:
+		var p := Vector3(-6,0,6-j*3)
+		game.begin_design(p)
+		game.place_design()
+		game.spare_soil = 2
+		for k in 8:
+			if not game.smooth_jump(p): return false
+		if c.built!=j+1: return false
+	key(game,KEY_Z)
+	if c.built!=4 or not game.smooth_jump(Vector3(-6,0,-6)): return false
+	if c.stage!=0 or c.built!=5: return false
+	menu.third_person.button_pressed = true
+	menu.animate = true
+	game.start_ride(0,menu.bike_colours())
+	if not game.view.boarding: return false
+	for n in 12: game._process(0.09)
+	if game.view.boarding or c.stage!=0: return false
+	game.bike.speed = 6
+	for n in 6: game._process(0.08)
+	if c.stage!=1 or game.scoop_limit!=5 or game.EXTENT!=96: return false
+	game.stop_ride()
+	for n in 12: game._process(0.09)
+	if game.bike.visible or not game.view.follow.current: return false
+	menu.animate = false
+	menu.third_person.button_pressed = false
+	game.begin_design(Vector3.ZERO)
+	key(game,KEY_8)
+	key(game,KEY_9)
+	if game.drone.more.visible or game.plan.kind!=7: return false
+	game.clear_design()
+	c.ride(0,Vector3(-6,0,8),Vector3(-6,0,-8))
+	c.ride(0,Vector3(-6,0,8),Vector3(-6,0,-8))
+	if c.ridden!=5: return false
+	c.path = "user://test-%d.save" % Time.get_ticks_usec()
+	c.save(game)
+	var saved = load("res://career.gd").new()
+	saved.path = c.path
+	if c.dirty or saved.load_game()!=0 or saved.stage!=1 or saved.ridden!=5: return false
+	DirAccess.remove_absolute(c.path)
+	c.path = ""
+	var before: float = game.elevation(Vector3(-6,0,0))
+	game.reset_map()
+	saved.restore(game)
+	if not is_equal_approx(before,game.elevation(Vector3(-6,0,0))): return false
+	for j in range(6,101):
+		var p := Vector3(j%10*3-12,0,floori(j/10.0)*3-12)
+		c.complete(0,game.JumpPlan.new(game,p,0,0))
+		c.ride(0,p+Vector3.BACK,p+Vector3.FORWARD)
+		if c.ridden!=j: return false
+		if c.available(1)!=(j>=25) or c.available(2)!=(j>=100): return false
+		if j==25 and (game.scoop_limit!=8 or game.level()!=2): return false
+	for map in 3:
+		for j in 3:
+			c.complete(map,game.JumpPlan.new(game,Vector3(j*8,0,0),0,0))
+		if not c.finished[map]: return false
+	if game.level()!=4 or game.scoop_limit!=10 or game.stroke_time>=0.25: return false
+	tool.chop(0)
+	if tool.logs!=4: return false
 	return true

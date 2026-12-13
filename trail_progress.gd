@@ -1,0 +1,64 @@
+extends PanelContainer
+
+var title := Label.new()
+var detail := Label.new()
+var count := Label.new()
+var bar := ProgressBar.new()
+var toast := Label.new()
+var last := []
+var fill := StyleBoxFlat.new()
+
+func _ready():
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("102b25f0")
+	bg.set_corner_radius_all(10)
+	bg.content_margin_left = 15
+	bg.content_margin_right = 15
+	bg.content_margin_top = 8
+	bg.content_margin_bottom = 10
+	add_theme_stylebox_override("panel",bg)
+	var stack := VBoxContainer.new()
+	add_child(stack)
+	var row := HBoxContainer.new()
+	stack.add_child(row)
+	row.add_theme_constant_override("separation",16)
+	for label in [title,detail,count]:
+		row.add_child(label)
+		label.add_theme_font_size_override("font_size",15)
+	title.modulate = Color("ffd084")
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.modulate = Color("94e5b4")
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("39584b")
+	for style in [track,fill]: style.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background",track)
+	bar.add_theme_stylebox_override("fill",fill)
+	bar.custom_minimum_size.y = 7
+	bar.show_percentage = false
+	stack.add_child(bar)
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.modulate = Color("ffd084")
+	toast.add_theme_font_size_override("font_size",16)
+	stack.add_child(toast)
+	toast.hide()
+
+func refresh(world,screen: Vector2):
+	var c = world.career
+	var key := [world.map_id,c.stage,c.built,c.ridden,c.serial,c.pending.size(),c.trails[world.map_id].size(),world.pause_menu.god_mode,c.toast_time>0,c.toast,screen]
+	if last==key: return
+	last = key
+	var goal: Array = c.goal(world.map_id)
+	if world.pause_menu.god_mode: goal = ["GOD MODE","All areas open  •  Career progress paused",1,1]
+	title.text = goal[0]
+	detail.text = goal[1]
+	count.text = "%d / %d" % [goal[2],goal[3]] if not world.pause_menu.god_mode else "∞"
+	bar.max_value = goal[3]
+	bar.value = goal[2]
+	fill.bg_color = Color("f7bc68") if bar.value==bar.max_value else Color("75d5a4")
+	toast.visible = c.toast_time>0
+	toast.text = c.toast if toast.visible else ""
+	custom_minimum_size.x = minf(670,screen.x-60)
+	reset_size()
+	position = Vector2(roundf((screen.x-size.x)/2),12)

@@ -1,19 +1,35 @@
 # ![TrailForge](branding/logo.png)
 
-Build and ride your own mountain bike trails on three 192 × 192 metre maps. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
+Start with a shovel in a small alpine clearing and unlock three 192 × 192 metre maps. Press **B** to outline a roller. Dig a few scoops beside it, put them inside the outline, then hold **E** to pack the dirt once the guide turns green.
 
-![The alpine clearing and trail builder shadow in TrailForge](docs/clearing.png)
+![Third-person walking and the progress bar in Alpine Clearing](docs/clearing.png)
 
 [Download the latest Windows build](https://github.com/jessarcher/trailforge/releases/latest/download/Trailforge-Windows.zip). Extract the ZIP and launch Trailforge.exe, or open project.godot in Godot 4.7.2 and press F5.
 
 - WASD moves and mouse aims. Hold Shift to sprint. Space jumps. Hold Ctrl or C to crouch and walk slowly. The yellow ring shows the affected area.
-- Hold left mouse to dig up to three scoops. Right mouse deposits one scoop per stroke. Hold to empty the shovel.
+- Hold left mouse to dig. Your shovel starts with room for three scoops. Right mouse deposits one scoop per stroke. Hold to empty the shovel.
 - Scroll to resize the shovel area from 0.25 to 2 metres. Hold F for freehand smoothing.
 - Z undoes a stroke. Escape pauses the game. Settings adjusts vertical field of view from 60° to 100°, view bobbing from 0% (off) to 100% (default 55%), and master volume from 0% (mute) to 100%. Enable **Show FPS** in Settings to display the frame rate in the top right. It starts off. Open **Settings → Controls** to change your keyboard and mouse bindings, turn on toggle crouch or toggle sprint independently, or reset the defaults. Select an action and press the new key or button. Occupied keys swap. Escape cancels a rebind. Back saves your preferences. The design picker and menu shortcuts stay fixed.
 
 The game starts in fullscreen by default. Use **Esc → Settings → Window mode** to switch between Fullscreen and Windowed. The game remembers your choice, window size and maximised state.
 
 The **3D resolution** slider offers Native and nine presets including **1440 × 1080**. The game preserves the selected aspect ratio, so some displays will show black bars. The 3D render scale ranges from 25% to 200% of the available viewport. Use **HUD → Full, Speed only or Hidden** to choose how much you see. Speed only shows km/h while riding and hides the building HUD. Menus and tool aiming stay available.
+
+## Progress and Sandbox
+
+The bar at the top of the **Full** HUD shows your next goal. Use **Esc → Settings → Third-person walking** to see your builder on foot.
+
+| Goal | What opens up | Shovel |
+| --- | --- | --- |
+| Start | 48 × 48 m Alpine Clearing, roller, kicker, tabletop and both berms | 3 scoops |
+| Finish 5 designs, then pedal a short distance | Full Alpine Clearing, axe, timber and all 8 main designs | 5 scoops |
+| Build and ride 25 features in total | Gumtree Ridge and all 16 extra designs under **More** | 8 scoops |
+| Build and ride 100 features in total | Gravity Run and the final trail challenge | 8 scoops |
+| Build a new trail on each of the three maps | Sandbox, twice as fast digging and depositing, one-hit tree chopping | 10 scoops |
+
+Finish dirt features by smoothing the outline, or place a timber build. Ride over each finished feature to count it once. The first five can count toward 25. For the final challenge, build three new features per map with the centre of one within 16 m of both others. You can visit the maps in any order.
+
+God Mode temporarily opens every map, design, tool and Sandbox perk. It also gives unlimited logs and dirt, and one deposit fills an outline. Your edits stay on the map. Career credit pauses until you turn God Mode off. If your current map is still locked, you return to Alpine Clearing.
 
 ## Choose a map
 
@@ -27,7 +43,7 @@ Open **Esc → Choose map**. Select your current map to return to the start with
 
 ![Gravity Run with the speed-only HUD](docs/gravity.png)
 
-The game keeps trails, harvested trees, logs and undo history separately for each map until you exit. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. The final reset clears undo history and keeps your settings.
+Your progress, trails, harvested trees and inventory save locally. Only the current session keeps undo history and unfinished outlines. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. Resetting clears undo history and uncredited builds on that map. Earned unlocks and settings stay with you.
 
 ## Timber and tools
 
@@ -103,7 +119,7 @@ Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and tur
 2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
 3. Use **Q / E** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. Short ticks around the centre show the spacing. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
 4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
-5. Right-click inside the outline to spread scoops if the design needs dirt. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design and resets on exit.
+5. Right-click inside the outline to spread scoops if the design needs dirt. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design on that map.
 6. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
 
 Where a new outline crosses a finished design, the higher surface wins. Turn on **Merge** in the preview or press **M** to round the seam with extra dirt. The outline and dirt estimate update before you place it. You can still dig into the join or smooth it by hand.

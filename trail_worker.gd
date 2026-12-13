@@ -5,6 +5,7 @@ var pieces: Array[MeshInstance3D] = []
 var phase := 0.0
 var stride := 0.0
 var details := Node3D.new()
+var soil := MeshInstance3D.new()
 
 func _ready():
 	for i in 19:
@@ -40,6 +41,11 @@ func _ready():
 		pieces.append(part)
 		add_child(part)
 
+	soil.mesh = SphereMesh.new()
+	var dirt := StandardMaterial3D.new()
+	dirt.albedo_color = Color("904f28")
+	soil.material_override = dirt
+	add_child(soil)
 	add_child(details)
 	accessory(Vector3(0,0.07,0),Vector3(0.26,0.16,0.27),"ee822b")
 	accessory(Vector3(0,0.035,-0.111),Vector3(0.23,0.027,0.20),"d7631d")
@@ -59,6 +65,7 @@ func accessory(at: Vector3, size: Vector3, colour: String):
 
 func set_external(enabled: bool):
 	details.visible = enabled
+	if not enabled: soil.hide()
 	for part in pieces:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
@@ -86,9 +93,12 @@ func pose(world,dt: float):
 	segment(2,head-Vector3.UP*0.09,head+Vector3.UP*0.09,0.184,0.211)
 	segment(15,hip-Vector3.UP*0.095,hip+Vector3.UP*0.06,0.345,0.24)
 	segment(16,chest-Vector3.RIGHT*0.19,chest+Vector3.RIGHT*0.19,0.17,0.205)
-	var swing := sin(PI*world.cooldown/0.25)
+	var axe: bool = world.timber.equipped
+	var swing := sin(PI*clampf(world.cooldown/world.stroke_time,0,1))
+	if axe: swing = sin(PI*world.timber.swing/0.39)
 	var grip := chest+Vector3(0.31,-0.38,-0.16)
 	var blade := grip+Vector3(0.21,-0.36-swing*0.38,-1.03+swing*0.14)
+	if axe: blade = grip+Vector3(0.12,0.48-swing*0.77,-0.58-swing*0.16)
 	for leg in 2:
 		var sign_x := 1 if leg else -1
 		var step := sign_x*sin(phase)*stride
@@ -105,4 +115,10 @@ func pose(world,dt: float):
 		segment(k+3,shoulder,elbow,0.131,0.131)
 		segment(k+4,elbow,hand,0.107,0.105)
 	segment(13,grip,blade,0.043,0.043)
-	segment(14,blade,blade+(blade-grip).normalized()*0.25,0.25,0.08)
+	if axe:
+		segment(14,blade,blade+Vector3(0,-0.12,-0.15),0.085,0.19)
+	else:
+		segment(14,blade,blade+(blade-grip).normalized()*0.25,0.25,0.08)
+	soil.visible = details.visible and not axe and world.pile.visible
+	soil.position = blade+Vector3(0.02,0.016,-0.12)
+	soil.scale = world.pile.scale

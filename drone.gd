@@ -173,6 +173,7 @@ func select_design(index: int):
 	game.preview(index,game.heading)
 
 func toggle_more():
+	if game.level()<2: return
 	release_pointer()
 	more.visible = not more.visible
 
@@ -198,26 +199,32 @@ func refresh(plan: Plan):
 		game.alerts.hide()
 		game.hints.hide()
 		game.hud.hide()
+	browse.disabled = game.level()<2
 	for i in choices.size():
+		choices[i].disabled = i>=game.career.DESIGN_COUNT[game.level()]
+		choices[i].tooltip_text = "Unlock after 5 builds and a ride" if choices[i].disabled else ""
 		choices[i].set_pressed_no_signal(i==plan.kind)
 		choices[i].modulate = Color("ffda91") if i==plan.kind else Color.WHITE
 	var labels := ["Scale","Width","Depth" if plan.kind==Plan.HOLE else "Height","Length","Crest position" if plan.kind!=Plan.HOLE else "Dip position","Lip steepness"]
 	browse.text = "9    More…   /   "+Plan.NAMES[plan.kind] if plan.kind>=Plan.BASIC_COUNT else "9    More…"
+	if browse.disabled: browse.text = "More   •   Ride 25 builds to unlock"
 	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE]
 	captions[5].visible = knobs[5].visible
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
 	game.merge_button.visible = plan.overlaps and plan.kind!=Plan.HOLE
-	wood.visible = plan.kind!=Plan.HOLE
+	wood.visible = game.level()>0 and plan.kind!=Plan.HOLE
 	var timber_build := wood.visible and wood.button_pressed
 	wood.text = "Wood    •    %d / %d logs" % [game.timber.logs,plan.log_cost()]
+	if game.pause_menu.god_mode: wood.text = "Wood   •   Unlimited"
 	place.text = "Build   [Enter]" if timber_build else "Outline   [Enter]"
-	place.disabled = not plan.valid or game.blocked or plan.touches_wood or (timber_build and game.timber.logs<plan.log_cost())
+	place.disabled = not plan.valid or game.blocked or plan.touches_wood or (timber_build and not game.pause_menu.god_mode and game.timber.logs<plan.log_cost())
 	var volume: float = plan.remaining(game.heights)
 	var soil := "%.2f m³ to add" % maxf(0,volume-game.spare_soil) if volume>=0 else "%.2f m³ recovered" % -volume
 	if timber_build:
 		var shortfall: int = plan.log_cost()-game.timber.logs
 		soil = "Wood    •    %d logs" % plan.log_cost() if shortfall<=0 else "Need %d more logs" % shortfall
+	if timber_build and game.pause_menu.god_mode: soil = "Wood   •   Unlimited"
 	info.text = "%s    /    %.2f m wide    •    %.2f m long    •    %.2f m %s    /    %s" % [Plan.NAMES[plan.kind],plan.size.x,plan.size.z,plan.size.y,"deep" if plan.kind==Plan.HOLE else "high",soil]
 	if game.blocked: info.text = "Tree in the way. Move the outline or cut the tree with the axe."
 	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
@@ -329,6 +336,7 @@ func close():
 	game.worker.set_external(false)
 	game.hud.show()
 	hide()
+	game.view.refresh()
 
 func step_size() -> float:
 	return STEPS[spacing.selected]

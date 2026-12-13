@@ -80,8 +80,8 @@ func plant(removed: Dictionary):
 			if pos.distance_to(spawn)<8 or nearby(pos,3.8,true)>=0: continue
 			break
 		# A reachable first tree beside the trailhead on every map.
-		if i==0: pos = spawn+Vector3(21 if game.map_id==0 else 2.2,0,-2.0)
-		if i==1: pos = spawn+Vector3(-21 if game.map_id==0 else -4,0,-3)
+		if i==0: pos = spawn+Vector3(27 if game.map_id==0 else 2.2,0,-2.0)
+		if i==1: pos = spawn+Vector3(-27 if game.map_id==0 else -4,0,-3)
 		var tree := MeshInstance3D.new()
 		tree.mesh = game.woodland.variants[i%6]
 		tree.rotation.y = rng.randf_range(0,TAU)
@@ -90,6 +90,7 @@ func plant(removed: Dictionary):
 		tree.position = pos
 		add_child(tree)
 		trunks.append(tree)
+		tree.visible = game.level()>0
 		var cell := bin_at(pos)
 		if not bins.has(cell): bins[cell] = []
 		bins[cell].append(i)
@@ -100,6 +101,7 @@ func bin_at(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/6),floori(p.z/6))
 
 func nearby(p: Vector3, radius: float, planting := false) -> int:
+	if not planting and game.level()==0: return -1
 	var cell := bin_at(p)
 	for z in range(cell.y-1,cell.y+2):
 		for x in range(cell.x-1,cell.x+2):
@@ -112,22 +114,26 @@ func nearby(p: Vector3, radius: float, planting := false) -> int:
 	return -1
 
 func obstructs(plan) -> bool:
+	if game.level()==0: return false
 	for i in trunks.size():
 		if not felled.has(i) and plan.contains(trunks[i].position): return true
 	return false
 
 func equip(use_axe: bool):
-	equipped = use_axe
+	equipped = use_axe and game.level()>0
 	game.shovel.visible = not equipped and not game.bike.visible and not game.choosing
 	axe.visible = equipped and not game.bike.visible and not game.choosing
 	game.buffered = 0
 	game.hold = 0
-	reticle.visible = axe.visible
+	reticle.visible = equipped and not game.bike.visible and not game.choosing
+	if game.view.world: game.view.refresh()
 
 func update_bar(visible_hud: bool, size: Vector2):
+	slots[1].visible = game.level()>0
+	slots[2].visible = game.level()>0
 	bar.visible = visible_hud and not game.bike.visible and not game.choosing
 	bar.position = Vector2((size.x-bar.size.x)/2,size.y-113)
-	slots[2].text = "I   Logs   %d" % logs
+	slots[2].text = "I   Logs   ∞" if game.pause_menu.god_mode else "I   Logs   %d" % logs
 	for i in 2:
 		var active := i==int(equipped)
 		slots[i].get_theme_stylebox("normal").bg_color = Color("ffcd7f") if active else Color("142b26ec")
@@ -150,17 +156,17 @@ func use_axe(dt: float):
 	axe.rotation.x = -0.66-arc
 	axe.rotation.z = -0.34+arc*0.73
 	reticle.modulate = Color("ffc361") if target>=0 else Color.WHITE
-	game.hud.text = "AXE    /    %d logs" % logs
+	game.hud.text = "AXE    /    ∞ logs" if game.pause_menu.god_mode else "AXE    /    %d logs" % logs
 	game.hints.text = "Aim at a trunk    •    Hold %s to chop    •    1   Shovel    •    I   Inventory" % game.controls.label("Dig")
 	game.alerts.visible = game.notice_time>0 or target>=0
-	game.alerts.text = game.notice if game.notice_time>0 else "Chop    %d / 3" % hits.get(target,0)
+	game.alerts.text = game.notice if game.notice_time>0 else ("Chop    •    One hit" if game.level()==4 else "Chop    %d / 3" % hits.get(target,0))
 	if swing>0 or not (game.buffered==-1 or game.controls.held("Dig")): return
 	game.buffered = 0
 	swing = 0.39
 	if target>=0: chop(target)
 
 func chop(i: int):
-	if i<0 or felled.has(i): return
+	if game.level()==0 or i<0 or felled.has(i): return
 	hits[i] = hits.get(i,0)+1
 	var tree := trunks[i]
 	var away: Vector3 = tree.position-game.eye.position
@@ -168,7 +174,8 @@ func chop(i: int):
 	away = away.normalized()
 	game.sound.play_stroke(-1)
 	game.tools.scatter(tree.position+Vector3.UP-away*0.24,-1)
-	if hits[i]<3: return
+	if hits[i]<3 and game.level()<4: return
+	game.career.dirty = true
 	felled[i] = true
 	logs += YIELD_LOGS
 	game.notice = "+%d logs    •    %d in inventory" % [YIELD_LOGS,logs]

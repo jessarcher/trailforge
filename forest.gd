@@ -3,7 +3,24 @@ extends Node3D
 const HALF = 768
 const N = 2*HALF+1
 const STEP = 0.125
-const EXTENT = HALF*STEP
+const FULL_EXTENT = HALF*STEP
+const START_EXTENT := 24.0
+var career := preload("res://career.gd").new()
+var progress := preload("res://trail_progress.gd").new()
+var EXTENT: float:
+	get: return START_EXTENT if level()==0 else FULL_EXTENT
+var displayed_extent := 0.0
+var switching := false
+var view := preload("res://player_view.gd").new()
+var ready_to_save := false
+var scoop_limit: int:
+	get: return career.CAPACITY[level()]
+var stroke_time: float:
+	get: return 0.125 if level()==4 else 0.25
+
+func level() -> int:
+	return 4 if pause_menu.god_mode else career.stage
+
 var bike := preload("res://ride.gd").new()
 var worker := preload("res://trail_worker.gd").new()
 var map_id := 0
@@ -47,7 +64,6 @@ var merge_button := CheckButton.new()
 var size_slider := HSlider.new()
 var controls := pause_menu.controls
 var sound := preload("res://soil_audio.gd").new()
-const SCOOP_LIMIT = 3
 var scoops: Array[float] = []
 var pile := MeshInstance3D.new()
 var cooldown := 0.0
@@ -71,6 +87,9 @@ var notice := ""
 var notice_time := 0.0
 
 func _ready():
+	map_id = career.load_game()
+	pause_menu.current_map = map_id
+	pause_menu.career = career
 	seed(91)
 	lawn.frequency = 0.23
 	make_terrain()
@@ -97,8 +116,10 @@ func _ready():
 		add_child(ground)
 		chunks.append(ground)
 	rebuild()
+	displayed_extent = EXTENT
+	show_area()
 	add_child(eye)
-	eye.position = Vector3(0,2,9)
+	eye.position = spawn_point()
 	eye.rotation.x = -0.36
 	add_child(sun)
 	add_child(woodland)
@@ -166,10 +187,15 @@ func _ready():
 	fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_menu.show_fps.toggled.connect(show_frame_rate)
 	show_frame_rate(pause_menu.show_fps.button_pressed)
-	pause_menu.god_mode_changed.connect(update_pile.unbind(1))
+	pause_menu.god_mode_changed.connect(change_access)
+	add_child(progress)
+	career.restore(self)
+	ready_to_save = true
+	add_child(view)
 	feet = elevation(eye.position)
 	eye.position.y = feet+view_height
 	worker.pose(self,0)
+	view.setup(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func cylinder(parent, pos, bottom, top, height, color):
@@ -243,8 +269,8 @@ func rebuild(changes = null):
 	for i in timber.trunks.size():
 		if timber.felled.has(i): continue
 		var tree := timber.trunks[i]
-		var col := floori((tree.position.x+EXTENT)/(TILE*STEP))
-		var row := floori((tree.position.z+EXTENT)/(TILE*STEP))
+		var col := floori((tree.position.x+FULL_EXTENT)/(TILE*STEP))
+		var row := floori((tree.position.z+FULL_EXTENT)/(TILE*STEP))
 		if dirty.has(row*TILES+col): tree.position.y = elevation(tree.position)-0.12
 
 func tile_mesh(id: int, fine: bool) -> ArrayMesh:
@@ -301,11 +327,11 @@ func elevation(p: Vector3, field: PackedFloat32Array = heights) -> float:
 func update_pile():
 	pile.visible = pause_menu.god_mode or not scoops.is_empty()
 	if pile.visible:
-		var fill := 1.0 if pause_menu.god_mode else float(scoops.size())/SCOOP_LIMIT
+		var fill := 1.0 if pause_menu.god_mode else float(scoops.size())/scoop_limit
 		pile.scale = Vector3(0.12+0.10*fill,0.14+0.10*fill,0.05+0.14*fill)
 
 func stroke(p: Vector3, mode: int) -> bool:
-	if not pause_menu.god_mode and ((mode==-1 and scoops.size()>=SCOOP_LIMIT) or (mode==1 and scoops.is_empty())):
+	if not pause_menu.god_mode and ((mode==-1 and scoops.size()>=scoop_limit) or (mode==1 and scoops.is_empty())):
 		return false
 	var guided: bool = mode==1 and plan!=null and plan.contains(p)
 	if guided and plan.remaining(heights)<=spare_soil+0.00001:
@@ -319,7 +345,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 	for z in range(maxi(1,HALF+floori((p.z-brush)/STEP)),mini(N-1,HALF+ceili((p.z+brush)/STEP)+1)):
 		for x in range(maxi(1,HALF+floori((p.x-brush)/STEP)),mini(N-1,HALF+ceili((p.x+brush)/STEP)+1)):
 			var d := Vector2((x-HALF)*STEP-p.x,(z-HALF)*STEP-p.z).length()/brush
-			if d<1 and packed[z*N+x]!=2:
+			if d<1 and packed[z*N+x]!=2 and max(abs(x-HALF),abs(z-HALF))*STEP<EXTENT:
 				var weight := (1-d*d)**2
 				points[z*N+x] = weight
 				total += weight
@@ -380,6 +406,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 	return true
 
 func _input(event):
+	if view.boarding: return
 	if choosing:
 		if event is InputEventKey:
 			menu_input(event)
@@ -442,9 +469,10 @@ func _input(event):
 		radius = maxf(0.25,radius-0.125)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		cooldown = 0.25
+		cooldown = stroke_time
 	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
+		career.undo(map_id,last.get("feature",-1))
 		for j in last.cells.size():
 			var i: int = last.cells[j]
 			heights[i] = last.y[j]
@@ -455,6 +483,7 @@ func _input(event):
 		scoops = last.scoops
 		clear_design()
 		plan = last.plan
+		if plan and (plan.kind>=career.DESIGN_COUNT[level()] or last.get("god",false)!=pause_menu.god_mode): plan = null
 		passes = last.passes
 		spare_soil = last.spare
 		loose = last.loose
@@ -470,27 +499,47 @@ func show_frame_rate(enabled: bool):
 		fps.text = "%d FPS" % Engine.get_frames_per_second()
 
 func _process(dt):
+	career.toast_time = maxf(0,career.toast_time-dt)
 	tick(dt)
+	if career.dirty:
+		career.elapsed += dt
+		if career.elapsed>=4: career.save(self)
 	var size := get_viewport().get_visible_rect().size
 	var full := pause_menu.hud_mode.selected==0
+	progress.visible = full and not choosing
+	if progress.visible: progress.refresh(self,size)
+	hud.position.y = progress.position.y+progress.size.y+8 if progress.visible else 20
+	alerts.position.y = hud.position.y+55
 	hud.visible = not choosing and (full or (bike.visible and pause_menu.hud_mode.selected==1))
 	if bike.visible and not full: hud.text = "%d km/h" % roundi(Vector2(bike.speed,bike.slip).length()*3.6)
-	hints.visible = full and not choosing and (bike.visible or timber.equipped or not guide.visible)
+	hints.visible = full and not choosing and not view.boarding and (bike.visible or timber.equipped or not guide.visible)
 	hints.position.y = size.y-(92 if bike.visible else 70)
 	guide.position = Vector2((size.x-guide.size.x)/2,size.y-180)
 	guide.visible = guide.visible and full and not timber.equipped
 	alerts.visible = alerts.visible and full and not choosing and not bike.visible
 	fps.visible = full and pause_menu.show_fps.button_pressed
 	timber.update_bar(full and not guide.visible,size)
+	if view.external and not choosing and not bike.visible: view.position_camera()
 
 func tick(dt):
+	if view.boarding:
+		view.step(minf(dt,0.1))
+		hud.text = "MOUNTING" if view.mounting else "DISMOUNTING"
+		hints.text = ""
+		return
 	if fps.visible:
 		fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if bike.visible:
 		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
 		var steer := int(controls.held("Left"))-int(controls.held("Right"))
+		var before := bike.position
+		var grounded_before := bike.on_ground
 		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
 			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
+		if not pause_menu.god_mode and not bike.crashed and (grounded_before or bike.on_ground):
+			var old_stage := career.stage
+			career.ride(map_id,before,bike.position)
+			if career.stage!=old_stage: change_access(false)
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
 		elif bike.charging: state = "LOAD  %d%%" % roundi(100*bike.preload_amount)
@@ -533,7 +582,7 @@ func tick(dt):
 	cooldown = maxf(0,cooldown-dt)
 	buffer_time = maxf(0,buffer_time-dt)
 	if buffer_time==0: buffered = 0
-	var swing := sin(PI*cooldown/0.25)
+	var swing := sin(PI*clampf(cooldown/stroke_time,0,1))
 	shovel.rotation.x = 1.68-swing*(0.5 if swing_mode<0 else 0.32)
 	shovel.rotation.z = 0.32+swing*(0.95 if swing_mode>0 else -0.13)
 	marker.clear_surfaces()
@@ -541,13 +590,13 @@ func tick(dt):
 		timber.use_axe(dt)
 		return
 	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
-	var load_text := "%d/%d scoops" % [scoops.size(),SCOOP_LIMIT]
+	var load_text := "%d/%d scoops" % [scoops.size(),scoop_limit]
 	if pause_menu.god_mode:
 		load_text = "∞   GOD MODE"
 	hud.text = "TRAILFORGE    /    %s     •     %s     •     %.2f m" % [stance,load_text,radius]
 	hints.text = "%s   Dig      %s   Place      Hold %s   Design      %s   Drone      %s   Smooth      %s   Undo      Esc   Menu" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Drone"),controls.label("Smooth"),controls.label("Undo")]
 	hints.visible = not guide.visible
-	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==SCOOP_LIMIT)
+	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==scoop_limit)
 	alerts.text = notice if notice_time>0 else "Shovel full    •    %s to place" % controls.label("Deposit")
 	var hit := false
 	for step in range(1,121):
@@ -571,7 +620,7 @@ func tick(dt):
 				mode = buffered
 				buffered = 0
 			if (mode or controls.held("Smooth")) and stroke(p,mode):
-				cooldown = 0.25
+				cooldown = stroke_time
 		break
 	if not hit:
 		hold = 0
@@ -604,6 +653,7 @@ func resize_preview(_value):
 		preview(plan.kind,heading)
 
 func preview(choice: int, angle: float):
+	if choice<0 or choice>=career.DESIGN_COUNT[level()]: return
 	heading = angle
 	drone.snap_anchor()
 	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0)
@@ -647,6 +697,7 @@ func clear_design():
 	merge_button.set_pressed_no_signal(false)
 	plan = null
 	choosing = false
+	if view.world: view.refresh()
 	passes = 0
 	hold = 0
 	notice_time = 0
@@ -655,16 +706,18 @@ func clear_design():
 
 func place_design():
 	if not choosing or not plan.valid or blocked or plan.touches_wood: return
-	if drone.wood.button_pressed and plan.kind!=JumpPlan.HOLE:
+	if plan.kind>=career.DESIGN_COUNT[level()]: return
+	if level()>0 and drone.wood.button_pressed and plan.kind!=JumpPlan.HOLE:
 		build_timber()
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	drone.close()
 	merge_button.hide()
 	choosing = false
+	if view.world: view.refresh()
 	plan.draw(self,wire)
 	hold = 0
-	cooldown = 0.25
+	cooldown = stroke_time
 	show_guide()
 
 func menu_input(event):
@@ -718,7 +771,8 @@ func remember(cells: PackedInt32Array):
 	for i in cells:
 		y.append(heights[i])
 		mask.append(packed[i])
-	history.append({"cells":cells,"y":y,"mask":mask,"scoops":scoops.duplicate(),
+	career.dirty = true
+	history.append({"god":pause_menu.god_mode,"cells":cells,"y":y,"mask":mask,"scoops":scoops.duplicate(),
 		"plan":plan,"passes":passes,"spare":spare_soil,"loose":loose.duplicate()})
 	if history.size()>60:
 		history.pop_front()
@@ -763,6 +817,7 @@ func smooth_jump(p: Vector3) -> bool:
 			packed[i] = 1
 	rebuild(plan.cells+spill)
 	if passes==JumpPlan.PASSES:
+		record_build()
 		notice = "Bomb hole excavated" if plan.kind==JumpPlan.HOLE else JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
 		clear_design()
 		notice_time = 3
@@ -775,7 +830,7 @@ func design_action(p: Vector3, dt: float):
 		return
 	if plan:
 		if cooldown<=0 and smooth_jump(p):
-			cooldown = 0.25
+			cooldown = stroke_time
 		return
 	if elevation(p)-elevation(p,original)<0.005:
 		hold = 0
@@ -836,6 +891,8 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
 func start_ride(index: int, colours: Array, person := 0, fit := 1):
+	var starting := not bike.visible
+	var walking := get_viewport().get_camera_3d().transform
 	timber.equip(false)
 	controls.clear_latches()
 	bike.mount(self,index,colours,person,fit)
@@ -849,8 +906,18 @@ func start_ride(index: int, colours: Array, person := 0, fit := 1):
 	hints.show()
 	buffered = 0
 
-func stop_ride():
+	if starting and pause_menu.animate: view.begin(true,walking)
+
+func stop_ride(animate := true):
 	if not bike.visible: return
+	if animate and pause_menu.animate and not bike.crashed:
+		var walking := Transform3D(Basis.from_euler(Vector3(-0.36,bike.yaw,0)),bike.position)
+		walking.origin.y = elevation(bike.position)+1.65
+		if pause_menu.third_person.button_pressed:
+			walking.origin += walking.basis*Vector3(0.65,0.34,2.85)
+		view.begin(false,walking)
+		return
+	view.cancel()
 	pause_menu.bike_active = false
 	hints.position.y = 650
 	eye.position = bike.position
@@ -865,11 +932,13 @@ func stop_ride():
 	shovel.show()
 	worker.show()
 	worker.pose(self,0)
+	view.refresh()
 	if plan: plan.draw(self,wire)
 	wait_release = true
 
 func reset_map():
-	stop_ride()
+	if not switching: career.reset_map(map_id)
+	stop_ride(false)
 	timber.equip(false)
 	timber.logs = 0
 	planks.clear()
@@ -930,6 +999,8 @@ func make_terrain():
 			heights[z*N+x] = hillside+ripple[x]*across+ridges[x]*ridge
 
 func switch_map(index: int):
+	if not pause_menu.god_mode and not career.available(index): return
+	if index<0 or index>=pause_menu.MAPS.size(): return
 	if index==map_id:
 		if bike.visible:
 			bike.yaw = 0
@@ -943,8 +1014,10 @@ func switch_map(index: int):
 			vertical_speed = 0
 			grounded = true
 		return
-	stop_ride()
+	stop_ride(false)
 	clear_design()
+	career.snapshot(self)
+	career.dirty = true
 	parked[map_id] = {"heights":heights,"packed":packed,"logs":timber.logs,"felled":timber.felled,
 		"boards":planks,"loose":loose,"scoops":scoops,"spare":spare_soil,"tiles":detailed.keys(),"history":history}
 	map_id = index
@@ -963,9 +1036,13 @@ func switch_map(index: int):
 	woodland.build(self,sun)
 	meadows.clear()
 	detailed.clear()
+	switching = true
 	reset_map()
+	switching = false
 	notice = "Welcome to "+pause_menu.MAPS[index]
-	if saved.is_empty(): return
+	if saved.is_empty():
+		career.restore(self)
+		return
 	heights = saved.heights
 	packed = saved.packed
 	timber.logs = saved.logs
@@ -975,13 +1052,16 @@ func switch_map(index: int):
 	history = saved.history
 	scoops = saved.scoops
 	spare_soil = saved.spare
-	for id in saved.tiles:
+	refresh_tiles(saved.tiles)
+	notice = "Welcome back to "+pause_menu.MAPS[index]
+
+func refresh_tiles(tiles: Array):
+	for id in tiles:
 		detailed[id] = true
 		chunks[id].mesh = tile_mesh(id,true)
 	feet = elevation(eye.position)
 	eye.position.y = feet+view_height
 	update_pile()
-	notice = "Welcome back to "+pause_menu.MAPS[index]
 
 func tree_contact(p: Vector3, body_radius: float) -> bool:
 	return timber.nearby(p,body_radius+0.25)>=0
@@ -998,7 +1078,9 @@ func tyre_surface(p: Vector3) -> Vector2:
 	return Vector2(0.88,0.32)
 
 func build_timber():
+	if level()==0: return
 	var cost := plan.log_cost()
+	if pause_menu.god_mode: cost = 0
 	if timber.logs<cost: return
 	remember(plan.cells.duplicate())
 	history.back().cost = cost
@@ -1013,7 +1095,39 @@ func build_timber():
 		var uv := plan.trail_coords(p-plan.center)
 		planks[i] = Vector2(uv.x*plan.size.x*0.5,uv.y*plan.size.z)
 	rebuild(plan.cells)
+	record_build()
 	clear_design()
 	wait_release = true
-	notice = "Timber build complete    •    %d logs left" % timber.logs
+	notice = "Timber build complete    •    Unlimited logs" if pause_menu.god_mode else "Timber build complete    •    %d logs left" % timber.logs
 	notice_time = 3
+
+func record_build():
+	if pause_menu.god_mode: return
+	history.back().feature = career.complete(map_id,plan)
+	career.save(self)
+
+func show_area():
+	for id in chunks.size():
+		var cx := (id%TILES+0.5)*TILE*STEP-FULL_EXTENT
+		var cz := (floori(float(id)/TILES)+0.5)*TILE*STEP-FULL_EXTENT
+		chunks[id].visible = maxf(absf(cx),absf(cz))<EXTENT
+
+func change_access(god: bool):
+	if not god and not career.available(map_id): switch_map(0)
+	if displayed_extent!=EXTENT:
+		displayed_extent = EXTENT
+		show_area()
+		woodland.build(self,sun)
+		timber.plant(timber.felled)
+		bike.chase.environment = eye.environment
+		var at := bike.position if bike.visible else eye.position
+		if maxf(absf(at.x),absf(at.z))>EXTENT-1: switch_map(map_id)
+	if plan and not god: clear_design()
+	if level()==0:
+		timber.equip(false)
+		drone.wood.set_pressed_no_signal(false)
+	update_pile()
+	career.save(self)
+
+func _exit_tree():
+	if ready_to_save: career.save(self)

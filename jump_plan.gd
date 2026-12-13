@@ -69,7 +69,7 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 			var d := Vector3((x-world.HALF)*world.STEP,0,(z-world.HALF)*world.STEP)-center
 			if not contains(center+d):
 				continue
-			if x<=0 or z<=0 or x>=world.N-1 or z>=world.N-1:
+			if not inside_grid(world,center+d) or x<=0 or z<=0 or x>=world.N-1 or z>=world.N-1:
 				valid = false
 				continue
 			var i: int = z*world.N+x
@@ -91,12 +91,15 @@ func inside_grid(world, p: Vector3) -> bool:
 # Both directions use the same quarter-circle parameterisation. For berms
 # u goes from the inside edge (-1) to the outside bank (+1), t follows the arc.
 func trail_coords(d: Vector3) -> Vector2:
-	var x := d.dot(side)
-	var z := d.dot(forward)
-	if turn==0:
-		return Vector2(x*2/size.x,z/size.z+0.5)
-	var radial := bend_radius-turn*x
-	var u := (Vector2(radial,z).length()-bend_radius)*2/size.x
+	return coordinates(d,forward,size,turn,bend_radius)
+
+static func coordinates(d: Vector3, direction: Vector3, bounds: Vector3, curve: float, radius: float) -> Vector2:
+	var x := d.dot(direction.cross(Vector3.UP))
+	var z := d.dot(direction)
+	if curve==0:
+		return Vector2(x*2/bounds.x,z/bounds.z+0.5)
+	var radial := radius-curve*x
+	var u := (Vector2(radial,z).length()-radius)*2/bounds.x
 	return Vector2(u,atan2(z,radial)/(PI/2)+0.5)
 
 func trail_point(u: float,t: float) -> Vector3:

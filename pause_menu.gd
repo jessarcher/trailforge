@@ -49,6 +49,12 @@ var window_mode := OptionButton.new()
 var windowed_size := Vector2i(1280,720)
 var maximized := false
 var show_fps := CheckButton.new()
+var third_person := CheckButton.new()
+var career
+var animate := true
+var surface := Control.new()
+var fade: Tween
+var changing := false
 var bob := HSlider.new()
 var bob_label := Label.new()
 var god_mode := false
@@ -79,12 +85,14 @@ func setup(eye: Camera3D, shovel: Node3D):
 	tool_origin = shovel.position
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	layer = 8
+	add_child(surface)
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
 	shade.color = Color("081912ad")
-	add_child(shade)
+	surface.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
-	add_child(center)
+	surface.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	var bg := StyleBoxFlat.new()
@@ -166,7 +174,12 @@ func setup(eye: Camera3D, shovel: Node3D):
 	set_volume(volume.value)
 	show_fps.text = "Show FPS"
 	show_fps.button_pressed = config.get_value("view","show_fps",false)
-	settings.add_child(show_fps)
+	var checks := HBoxContainer.new()
+	settings.add_child(checks)
+	checks.add_child(show_fps)
+	third_person.text = "Third-person walking"
+	third_person.button_pressed = config.get_value("view","third_person",false)
+	checks.add_child(third_person)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
 	settings.add_child(resolution_text)
@@ -230,7 +243,7 @@ func setup_maps(panel):
 		description.text = DESCRIPTIONS[i]
 		maps.add_child(description)
 	var note := Label.new()
-	note.text = "Trails and logs stay on each map until you quit."
+	note.text = "Your progress, trails and logs are saved locally."
 	note.modulate = Color("a4d9bd")
 	maps.add_child(note)
 	button(maps,"Back",close_trail_menu)
@@ -241,10 +254,18 @@ func setup_maps(panel):
 func open_maps():
 	main.hide()
 	maps.show()
-	for i in MAPS.size(): map_buttons[i].text = MAPS[i]+("    •    Return to start" if i==current_map else "")
+	for i in MAPS.size():
+		var locked: bool = not god_mode and not career.available(i)
+		map_buttons[i].disabled = locked
+		var hint := "    •    Return to start" if i==current_map else ""
+		if locked: hint = "    •    Ride %d builds" % [0,25,100][i]
+		elif not god_mode and career.stage==0: hint = "    •    Starter clearing"
+		elif not god_mode and career.stage>=3: hint = "    •    Trail complete" if career.finished[i] else "    •    Build a trail"
+		map_buttons[i].text = MAPS[i]+hint
 	map_buttons[current_map].grab_focus()
 
 func visit(index: int):
+	if not god_mode and not career.available(index): return
 	current_map = index
 	map_requested.emit(index)
 	close_trail_menu()
@@ -254,7 +275,12 @@ func inventory(logs: int, scoops: int):
 	open()
 	main.hide()
 	bag.show()
-	contents.text = "%s\n\nLogs       %d     •     Shovel       %d / 3\n\n1   Shovel         2   Axe\nChop a tree with %s for 4 logs.\nChoose Wood in the drone to spend logs." % [MAPS[current_map],logs,scoops,controls.label("Dig")]
+	var tools := "1   Shovel     •     2   Axe\nChop trees for logs. Choose Wood in the drone." if career.stage>0 or god_mode else "1   Shovel     •     Finish 5 builds and ride to unlock the axe."
+	if god_mode:
+		contents.text = "%s\n\nUnlimited logs and dirt    •    One-hit axe\n\n1   Shovel     •     2   Axe     •     B   All designs" % MAPS[current_map]
+		return
+	var capacity := str(career.CAPACITY[career.stage])
+	contents.text = "%s\n\nLogs       %d     •     Shovel       %d / %s\n\n%s" % [MAPS[current_map],logs,scoops,capacity,tools]
 
 func close_inventory():
 	bag.hide()
@@ -329,9 +355,7 @@ func set_fov(value: float):
 	tool_node.position = tool_origin*Vector3(factor,factor,1)
 
 func open_settings():
-	main.hide()
-	settings.show()
-	slider.grab_focus()
+	page_fade(main,settings,slider)
 
 func open_controls():
 	settings.hide()
@@ -357,6 +381,7 @@ func save_settings():
 	config.set_value("view","hud_mode",hud_mode.selected)
 	config.set_value("view","fov",slider.value)
 	config.set_value("view","bob",bob.value)
+	config.set_value("view","third_person",third_person.button_pressed)
 	config.set_value("view","show_fps",show_fps.button_pressed)
 	config.set_value("audio","volume",volume.value)
 	controls.store(config)
@@ -364,22 +389,51 @@ func save_settings():
 
 func back():
 	save_settings()
-	settings.hide()
-	main.show()
-	resume_button.grab_focus()
+	page_fade(settings,main,resume_button)
+
+func page_fade(outgoing: Control, incoming: Control, focus: Control):
+	if changing: return
+	changing = true
+	if animate:
+		var tween := create_tween()
+		tween.tween_property(outgoing,"modulate:a",0.0,0.09)
+		await tween.finished
+	outgoing.hide()
+	outgoing.modulate.a = 1
+	incoming.show()
+	focus.grab_focus()
+	if animate:
+		incoming.modulate.a = 0
+		create_tween().tween_property(incoming,"modulate:a",1.0,0.14)
+	changing = false
+
+func fade_menu(opening: bool):
+	if fade: fade.kill()
+	if not animate:
+		visible = opening
+		return
+	fade = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	if opening:
+		if not visible: surface.modulate.a = 0
+		show()
+	fade.tween_property(surface,"modulate:a",1.0 if opening else 0.0,0.16).set_trans(Tween.TRANS_SINE)
+	if not opening: fade.tween_callback(hide)
 
 func open():
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	show()
+	fade_menu(true)
 	resume_button.grab_focus()
 
 func resume():
-	hide()
+	fade_menu(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = false
 
 func _input(event):
+	if changing:
+		get_viewport().set_input_as_handled()
+		return
 	if bag.visible and (event.is_action_pressed("ui_cancel") or event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_I):
 		get_viewport().set_input_as_handled()
 		close_inventory()
