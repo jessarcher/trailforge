@@ -35,6 +35,7 @@ var grounded := true
 var view_height := 1.65
 var bob_phase := 0.0
 var bob_amplitude := 0.0
+var drone := preload("res://drone.gd").new()
 var merge_button := CheckButton.new()
 var size_slider := HSlider.new()
 var controls := pause_menu.controls
@@ -341,8 +342,10 @@ func stroke(p: Vector3, mode: int) -> bool:
 
 func _input(event):
 	if choosing:
-		if event is InputEventKey or event is InputEventMouseButton:
+		if event is InputEventKey:
 			menu_input(event)
+		else:
+			drone.pointer(event)
 		return
 	if not bike.visible and controls.pressed(event,"Cancel plan") and plan:
 		clear_design()
@@ -360,9 +363,15 @@ func _input(event):
 		if controls.pressed(event,"Design") and bike.on_ground:
 			stop_ride()
 			return
-		if controls.pressed(event,"Jump") and bike.on_ground:
-			bike.on_ground = false
-			bike.lift = maxf(0,bike.lift)+4.8
+		if event is InputEventMouseMotion:
+			bike.weight_target = clampf(bike.weight_target+event.relative.y*0.008,-1,1)
+		if controls.pressed(event,"Jump"): bike.hop()
+		return
+	if controls.pressed(event,"Drone") and not plan:
+		var centre := eye.position-Vector3.BACK.rotated(Vector3.UP,eye.rotation.y)*3
+		centre.x = clampf(centre.x,-EXTENT+1,EXTENT-1)
+		centre.z = clampf(centre.z,-EXTENT+1,EXTENT-1)
+		begin_design(centre)
 		return
 	if controls.pressed(event,"Dig") or controls.pressed(event,"Deposit"):
 		buffered = -1 if controls.pressed(event,"Dig") else 1
@@ -408,11 +417,17 @@ func _process(dt):
 	if bike.visible:
 		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
 		var steer := int(controls.held("Left"))-int(controls.held("Right"))
-		bike.advance(self,minf(dt,0.1),pedal,steer,(controls.held("Crouch") or controls.held("Alt crouch")),controls.held("Sprint"))
-		hud.text = "TRAILFORGE    /    RIDE     •     %d km/h" % roundi(absf(bike.speed)*3.6)
-		hints.text = "%s Pedal    %s Reverse    %s / %s Steer    %s Brake    %s Hop    %s + %s Wheelie    %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Forward"),controls.label("Design")]
+		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
+			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
+		var state := "RIDE"
+		if not bike.on_ground: state = "AIR"
+		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
+		elif bike.crouch>0.5: state = "PUMP"
+		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(absf(bike.speed)*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
+		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
+		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if bike.crashed:
-			hints.text = "Wipeout!   Getting back on your feet…"
+			hints.text = bike.reason+"!   Getting back on your feet…"
 			if bike.fall_time>=1.35: stop_ride()
 		return
 	if not controls.held("Design"):
@@ -439,7 +454,7 @@ func _process(dt):
 	if pause_menu.god_mode:
 		load_text = "∞   GOD MODE"
 	hud.text = "TRAILFORGE    /    %s     •     %s     •     %.2f m" % [stance,load_text,radius]
-	hints.text = "%s   Dig      %s   Place      Hold %s   Design      %s   Smooth      %s   Undo      Esc   Menu" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Smooth"),controls.label("Undo")]
+	hints.text = "%s   Dig      %s   Place      Hold %s   Design      %s   Drone      %s   Smooth      %s   Undo      Esc   Menu" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Drone"),controls.label("Smooth"),controls.label("Undo")]
 	hints.visible = not guide.visible
 	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==SCOOP_LIMIT)
 	alerts.text = notice if notice_time>0 else "Shovel full    •    %s to place" % controls.label("Deposit")
@@ -490,53 +505,34 @@ func setup_guide():
 	card.set_corner_radius_all(12)
 	guide.add_theme_stylebox_override("normal",card)
 	guide.hide()
-	add_child(size_slider)
-	add_child(merge_button)
-	merge_button.text = "Merge   [M]"
-	merge_button.position = Vector2(855,649)
-	merge_button.focus_mode = Control.FOCUS_NONE
-	merge_button.hide()
-	merge_button.toggled.connect(resize_preview)
-	size_slider.position = Vector2(310,652)
-	size_slider.size = Vector2(540,32)
-	size_slider.min_value = 45
-	size_slider.max_value = 800
-	size_slider.step = 1
-	size_slider.value = 100
-	size_slider.scrollable = false
-	size_slider.focus_mode = Control.FOCUS_NONE
-	size_slider.value_changed.connect(resize_preview)
-	size_slider.hide()
+	add_child(drone)
+	drone.setup(self)
 
 func resize_preview(_value):
 	if choosing and plan:
 		preview(plan.kind,heading)
 
 func preview(choice: int, angle: float):
-	plan = JumpPlan.new(self,anchor,angle,choice,size_slider.value/100.0,merge_button.button_pressed)
-	if not plan.overlaps: merge_button.set_pressed_no_signal(false)
+	heading = angle
+	drone.snap_anchor()
+	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0)
+	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
 	show_guide()
 
 func show_guide():
-	guide.show()
-	size_slider.visible = choosing
-	merge_button.visible = choosing and plan.overlaps
+	guide.visible = plan!=null and not choosing
 	if choosing:
-		var title := ""
-		for i in JumpPlan.NAMES.size():
-			var item := "%d  %s" % [i+1,JumpPlan.NAMES[i]]
-			title += ("[ "+item+" ]" if i==plan.kind else item)+"      "
-		guide.text = str(int(size_slider.value))+"%"+"     /     "+title+"\n"
-		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights)-spare_soil)]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
-		guide.text += "\nWheel   Browse     W/S   Size     A/D   Rotate     Arrows   Move     Enter   Place     Esc   Back\n\n"
+		drone.refresh(plan)
 	elif plan:
 		var missing := plan.remaining(heights)-spare_soil
 		var ready := missing<=0.00001
-		var percent := 100 if ready else clampi(floori(100*(1-missing/plan.required)),0,99)
+		var percent := 100 if ready else clampi(floori(100*(1-missing/maxf(0.00001,plan.required))),0,99)
 		ink_guide.albedo_color = Color("8df5ac" if ready else "ffce72")
 		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [str(roundi(plan.scale_factor*100))+"%"+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
+		if plan.kind==JumpPlan.HOLE and ready:
+			guide.text = "Bomb hole    •    Excavated  %d%%\n" % floori(100.0*passes/JumpPlan.PASSES)
 		guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design") if ready else "Add %.2f m³ inside the outline with %s" % [ceilf(missing*100)/100,controls.label("Deposit")]
 		if not ready and not pause_menu.god_mode:
 			guide.text += "   •   ~%d full scoops" % ceili(missing/0.14)
@@ -547,7 +543,7 @@ func show_guide():
 
 func clear_design():
 	if choosing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	size_slider.hide()
+	drone.close()
 	merge_button.hide()
 	merge_button.set_pressed_no_signal(false)
 	plan = null
@@ -558,11 +554,18 @@ func clear_design():
 	wire.clear_surfaces()
 	guide.hide()
 
+func place_design():
+	if not choosing or not plan.valid: return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	drone.close()
+	merge_button.hide()
+	choosing = false
+	hold = 0
+	cooldown = 0.25
+	show_guide()
+
 func menu_input(event):
 	var delta := 0
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_WHEEL_UP: delta = -1
-		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: delta = 1
 	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
 		match event.keycode:
 			KEY_ESCAPE, KEY_X:
@@ -570,28 +573,33 @@ func menu_input(event):
 				return
 			KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
 				var shift := Vector3(int(event.keycode==KEY_RIGHT)-int(event.keycode==KEY_LEFT),0,int(event.keycode==KEY_DOWN)-int(event.keycode==KEY_UP))
-				anchor += shift.rotated(Vector3.UP,eye.rotation.y)*STEP
+				if drone.step_size()>0:
+					anchor += shift.rotated(Vector3.UP,snappedf(drone.azimuth,PI/2))*drone.step_size()
+				else:
+					anchor += shift.rotated(Vector3.UP,eye.rotation.y)*STEP
 				anchor.x = clampf(anchor.x,-EXTENT,EXTENT)
 				anchor.z = clampf(anchor.z,-EXTENT,EXTENT)
 				preview(plan.kind,heading)
 				return
+			KEY_G:
+				drone.snap_changed((drone.spacing.selected+1)%drone.spacing.item_count)
+				return
+			KEY_F:
+				drone.focus = anchor
+				drone.update_camera()
+				return
 			KEY_M:
-				if plan.overlaps: merge_button.button_pressed = not merge_button.button_pressed
+				if merge_button.visible: merge_button.button_pressed = not merge_button.button_pressed
 				return
 			KEY_W, KEY_S:
 				size_slider.value += 5 if event.keycode==KEY_W else -5
 				return
 			KEY_A, KEY_D:
 				heading += deg_to_rad(15 if event.keycode==KEY_A else -15)
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
 				delta = event.keycode-KEY_1-plan.kind
 			KEY_ENTER, KEY_KP_ENTER:
-				if plan.valid:
-					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-					choosing = false
-					hold = 0
-					cooldown = 0.25
-					show_guide()
+				place_design()
 				return
 	if delta==0 and not (event is InputEventKey and event.pressed and event.keycode in [KEY_A,KEY_D]): return
 	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
@@ -637,7 +645,7 @@ func smooth_jump(p: Vector3) -> bool:
 			packed[i] = 1
 	rebuild(plan.cells+spill)
 	if passes==JumpPlan.PASSES:
-		notice = JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
+		notice = "Bomb hole excavated" if plan.kind==JumpPlan.HOLE else JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
 		clear_design()
 		notice_time = 3
 		wait_release = true
@@ -660,16 +668,19 @@ func design_action(p: Vector3, dt: float):
 	notice_time = 0.2
 	notice = "Choosing a shape    %d%%" % mini(100,int(hold*200))
 	if hold>=0.5:
-		anchor = p
-		heading = eye.rotation.y
-		hints.hide()
-		buffered = 0
-		choosing = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		wait_release = true
-		notice_time = 0
-		marker.clear_surfaces()
-		preview(0,heading)
+		begin_design(p)
+
+func begin_design(p: Vector3):
+	anchor = Vector3(p.x,0,p.z)
+	heading = eye.rotation.y
+	hints.hide()
+	buffered = 0
+	choosing = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	wait_release = true
+	notice_time = 0
+	marker.clear_surfaces()
+	preview(0,heading)
 
 func move_player(dt: float, crouch: bool):
 	var direction := Vector3(int(controls.held("Right"))-int(controls.held("Left")),0,int(controls.held("Back"))-int(controls.held("Forward")))
@@ -752,7 +763,7 @@ func reset_map():
 	controls.clear_latches()
 	tools.debris.emitting = false
 	radius = 1
-	size_slider.value = 100
+	for i in drone.knobs.size(): drone.knobs[i].set_value_no_signal(0 if i==4 else 100)
 	eye.position = Vector3(0,0,9)
 	feet = elevation(eye.position)
 	view_height = 1.65

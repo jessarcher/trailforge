@@ -31,17 +31,32 @@ Open **Esc → Bike garage** to preview a bike. Pick a preset and select **Spawn
 These are stylised interpretations with simplified spring and damping physics. Wheel size, wheelbase and suspension vary by preset.
 
 - **W** pedals, **S** slows down and reverses, and **A / D** steer.
-- Hold **Ctrl** or **C** to brake. Tap **Space** to hop. Hold **Shift + W** to lift the front wheel once rolling.
-- Tap **E** on the ground to dismount. With custom bindings, wheelies use Sprint and Forward, and dismount uses Design.
-- Hard landings, steep dirt walls and hitting the map edge at speed can throw you off. You'll get back up with your shovel. Reopen the garage to ride again.
+- **C** brakes with both wheels. Use **left mouse** for front brake or **right mouse** for rear brake. Move the mouse forward or back to shift your weight. The rider eases back towards neutral.
+- Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
+- Hold **Ctrl** as you enter a roller, then release on the downslope to pump. Tap **Space** to hop. Hopping from a crouch gives extra lift.
+- Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Reopen the garage to ride again.
+- The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
-## Build jumps and berms
+## Build trails from above
 
-1. Put down at least one scoop. Face the direction you want to ride and hold **E** over the pile for half a second.
-2. Scroll or use **1 / 2 / 3** to preview a roller, kicker or tabletop. **4** banks a quarter turn left and **5** banks it right. The arrow on the preview points in the direction of travel. Drag the size slider from **45% to 800%**, or use **W / S** for five-point steps. Check the preview for height, length and remaining dirt. At triple scale a jump takes roughly 27 times the soil. Rotate with **A / D** and use the **arrow keys** to nudge the outline 12.5 cm at a time. **Enter** places the outline and **Esc** closes the picker. Red means the design is too close to the edge.
-3. Right-click inside the outline to spread scoops across the design. The dirt meter counts soil already there and any holes you need to fill.
-4. When the outline turns green, hold **E** over it for eight smoothing strokes. The terrain takes the exact shape on the last stroke. Smoothing collects surplus dirt and applies it automatically to your next design. Spare soil resets when you leave the game.
-5. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
+Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys.
+
+![Drone view of a step-up on a half-metre grid](docs/drone.png)
+
+| Keys | Designs |
+| --- | --- |
+| 1 – 3 | Roller, kicker, tabletop |
+| 4 – 5 | Left and right berms |
+| 6 | Landing with a steep back and a long downslope |
+| 7 | Step-up with a lower lip and raised landing |
+| 8 | Bomb hole that cuts into the ground and returns spare soil |
+
+1. **Left drag** to move the outline. **Right drag** to orbit and tilt. Scroll to zoom. **F** centres the camera on the design.
+2. Set the overall scale from **45% to 800%**, or use **W / S** for five-point steps. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
+3. Use **A / D** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
+4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
+5. Right-click inside the outline to spread scoops if the design needs dirt. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design and resets on exit.
+6. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
 
 Where a new outline crosses a finished design, the higher surface wins. Turn on **Merge** in the preview or press **M** to round the seam with extra dirt. The outline and dirt estimate update before you place it. You can still dig into the join or smooth it by hand.
 

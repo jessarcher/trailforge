@@ -1,9 +1,11 @@
 extends RefCounted
 
 # Width, length and height in metres. Positive local Z is the ride direction.
-const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm"]
+const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm", "Landing", "Step-up", "Bomb hole"]
+const HOLE = 7
 const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5),
-	Vector3(2.8,1.1,PI*1.6),Vector3(2.8,1.1,PI*1.6)]
+	Vector3(2.8,1.1,PI*1.6),Vector3(2.8,1.1,PI*1.6),
+	Vector3(2.3,0.92,4.6),Vector3(2.4,1.18,7.8),Vector3(2.8,0.72,5.2)]
 var turn := 0.0
 var bend_radius := 0.0
 var scale_factor: float
@@ -22,13 +24,17 @@ var area: float
 var valid := true
 var overlaps := false
 var merge := false
+var bias := 0.0
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0):
+	bias = skew
 	merge = blend_join
 	kind = choice
 	scale_factor = factor
-	size = SIZES[kind]*factor
-	if kind>=3:
+	size = SIZES[kind]*factor*dimensions
+	if kind in [3,4]:
+		# The inside radius must stay positive.
+		size.x = minf(size.x,size.z*1.21)
 		turn = -1.0 if kind==3 else 1.0
 		bend_radius = size.z/(PI/2)
 	center = Vector3(point.x,0,point.z)
@@ -40,8 +46,11 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	var extent := int(ceil(margin/world.STEP))
 	var cx: int = roundi(center.x/world.STEP)+world.HALF
 	var cz: int = roundi(center.z/world.STEP)+world.HALF
-	for z in range(cz-extent,cz+extent+1):
-		for x in range(cx-extent,cx+extent+1):
+	# Clip work to the grid plus one vertex to detect out-of-bounds designs.
+	if not inside_grid(world,trail_point(0,0)) or not inside_grid(world,trail_point(0,1)):
+		valid = false
+	for z in range(maxi(0,cz-extent),mini(world.N,cz+extent+1)):
+		for x in range(maxi(0,cx-extent),mini(world.N,cx+extent+1)):
 			var d := Vector3((x-world.HALF)*world.STEP,0,(z-world.HALF)*world.STEP)-center
 			if not contains(center+d):
 				continue
@@ -59,6 +68,9 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 				h = joined_height(h,foundation(world,i),world.original[i])
 			target.append(h)
 			required += (h-world.original[i])*area
+
+func inside_grid(world, p: Vector3) -> bool:
+	return maxf(absf(p.x),absf(p.z))<world.EXTENT
 
 # Both directions use the same quarter-circle parameterisation. For berms
 # u goes from the inside edge (-1) to the outside bank (+1), t follows the arc.
@@ -88,6 +100,8 @@ func surface(base: float, d: Vector3) -> float:
 	return lerpf(base,grade_height+d.z*0.072,blend)+profile(uv.x,t)
 
 func profile(u: float, t: float) -> float:
+	# Monotonic remap moves the crest without breaking the end tangents.
+	t -= bias*t*(1-t)
 	if turn!=0:
 		# Gentle entry, rising riding face, rounded crest and short backslope.
 		var ramp := clampf((u+1)/1.58,0,1)
@@ -101,6 +115,12 @@ func profile(u: float, t: float) -> float:
 			var ramp := clampf(t/0.76,0,1)
 			shape = smoothstep(0,1,ramp*ramp)*(1-smoothstep(0.76,1.0,t))
 		2: shape = smoothstep(0,0.36,minf(t,1-t))
+		5: shape = smoothstep(0,0.23,t)*(1-smoothstep(0.23,1,t))
+		6:
+			var takeoff := smoothstep(0,0.32,t*t/0.32)*(1-smoothstep(0.32,0.44,t))
+			var landing := smoothstep(0.46,0.59,t)*(1-smoothstep(0.59,1,t))
+			shape = 0.62*takeoff+landing
+		HOLE: shape = -pow(sin(PI*t),2)
 	return size.y*shape*(1-smoothstep(0.42,1.0,absf(u)))
 
 func contains(point: Vector3) -> bool:
@@ -129,6 +149,7 @@ func shape(heights: PackedFloat32Array, passes_left: int) -> float:
 func joined_height(new_y: float, old_y: float, base: float) -> float:
 	var high := maxf(new_y,old_y)
 	var width := minf(size.y*0.7,minf(new_y,old_y)-base)
+	if kind==HOLE: return old_y
 	if not merge or width<=0: return high
 	var weight := maxf(0,1-absf(new_y-old_y)/width)
 	return high+width*weight*weight*0.25

@@ -54,8 +54,8 @@ func run():
 			var result = check_design(game,kind,tier)
 			var design = game.JumpPlan.new(game,Vector3.ZERO,0,kind,tier)
 			print("Jump ",kind," size ",tier," (",snappedf(design.required,0.01)," m³): ",result)
-			ok = ok and result and design.required>required
-			required = design.required
+			ok = ok and result and absf(design.required)>required
+			required = absf(design.required)
 	var terrain := check_terrain(game)
 	print("Berm direction, bounds and terrain seams: ",terrain)
 	ok = ok and terrain
@@ -74,6 +74,11 @@ func run():
 	var upgrades := check_upgrades(game)
 	print("Merge, giant builds, garage, suspension, wheelies and crashes: ",upgrades)
 	ok = ok and upgrades
+	var layout := check_drone(game)
+	print("Drone, snapping, shape controls and excavation: ",layout)
+	var dynamics := check_dynamics(game)
+	print("Suspension, pumping, flight, braking and balance: ",dynamics)
+	ok = ok and layout and dynamics
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -293,6 +298,11 @@ func check_extras(game) -> bool:
 		game.heights = game.original.duplicate()
 		game.packed.fill(0)
 		game.plan = game.JumpPlan.new(game,point,0.3,kind,3.0)
+		if kind==game.JumpPlan.HOLE:
+			if game.stroke(point,1) or not game.smooth_jump(point): return false
+			game.spare_soil = 0
+			game.clear_design()
+			continue
 		if not game.stroke(point,1): return false
 		if absf(game.plan.remaining(game.heights))>0.00001: return false
 		if game.stroke(point,1) or not game.smooth_jump(point): return false
@@ -403,7 +413,7 @@ func check_upgrades(game) -> bool:
 		if bike.model.rim.albedo_color!=Color.YELLOW or bike.model.helmet.albedo_color!=Color.RED: return false
 		if bike.model.spec!=bike.Model.BIKES[i]: return false
 		if i==4 and bike.radius>0.16: return false
-		bike.suspend(1.0/60,4,0,false)
+		for n in 15: bike.advance(game,1.0/60,0,0,false)
 		if (bike.compression.x>0)!=(i!=4) or (bike.compression.y>0)!=(i in [0,2,3,5]): return false
 		for n in 64: bike.advance(game,1.0/60,1,0,false,true)
 		if bike.wheelie<0.4: return false
@@ -453,3 +463,101 @@ func check_upgrades(game) -> bool:
 	for n in 8:
 		if not game.smooth_jump(Vector3.ZERO): return false
 	return game.plan==null
+
+func check_drone(game) -> bool:
+	game.reset_map()
+	game.pause_menu.set_god_mode(false)
+	key(game,KEY_B)
+	if not game.choosing or not game.drone.camera.current or game.shovel.visible: return false
+	game.anchor = Vector3(1.32,0,2.63)
+	key(game,KEY_G)
+	if not game.anchor.is_equal_approx(Vector3(1.25,0,2.75)): return false
+	key(game,KEY_RIGHT)
+	if not is_equal_approx(game.anchor.x,1.5): return false
+	key(game,KEY_A)
+	if not is_equal_approx(game.heading,PI/12): return false
+	key(game,KEY_7)
+	game.drone.knobs[1].value = 150
+	game.drone.knobs[2].value = 75
+	game.drone.knobs[3].value = 130
+	game.drone.knobs[4].value = 25
+	if not game.plan.size.is_equal_approx(game.JumpPlan.SIZES[6]*Vector3(1.5,0.75,1.3)): return false
+	var click := InputEventMouseButton.new()
+	click.position = Vector2(720,360)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	var start: Vector3 = game.anchor
+	var motion := InputEventMouseMotion.new()
+	motion.position = click.position+Vector2(120,0)
+	game._input(motion)
+	if game.anchor==start or not game.anchor.is_equal_approx(game.anchor.snapped(Vector3.ONE*0.25)): return false
+	click.pressed = false
+	game._input(click)
+	key(game,KEY_ESCAPE)
+	if not game.eye.current or not game.shovel.visible or game.drone.visible: return false
+	key(game,KEY_B)
+	key(game,KEY_8)
+	var centre: Vector3 = game.anchor
+	var original: float = game.elevation(centre)
+	key(game,KEY_ENTER)
+	if not game.eye.current or game.drone.ghost.get_surface_count()!=0: return false
+	for n in 8:
+		if not game.smooth_jump(centre): return false
+	if game.elevation(centre)>=original or game.spare_soil<=0: return false
+	var spare: float = game.spare_soil
+	key(game,KEY_Z)
+	if game.spare_soil>=spare or game.passes!=7: return false
+	game.clear_design()
+	return true
+
+class Track:
+	const EXTENT := 100
+	var roller := false
+	func elevation(p: Vector3) -> float:
+		if not roller: return 0
+		return 0.5*pow(sin(PI*clampf(-p.z/5,0,1)),2)
+
+func check_dynamics(game) -> bool:
+	var track := Track.new()
+	var bike = game.bike
+	var coast := 0.0
+	for trial in 6:
+		bike.hide()
+		bike.mount(game,0,game.pause_menu.bike_colours())
+		bike.position = Vector3(0,bike.radius,1.5)
+		bike.pitch = 0
+		bike.yaw = 0
+		track.roller = trial<2
+		for n in 60: bike.advance(track,1.0/60,0,0,false)
+		if bike.compression.x<0.025 or bike.compression.y<0.025: return false
+		bike.speed = 5
+		match trial:
+			0,1:
+				for n in 360:
+					var z: float = bike.position.z
+					bike.advance(track,1.0/120,0,0,false,false,trial==1 and z<0.35 and z> -2.8)
+					if bike.position.z< -6: break
+				if bike.position.z>= -6 or bike.crashed: return false
+				if trial==0: coast = bike.speed
+				elif bike.speed<coast+0.1: return false
+			2:
+				bike.hop()
+				bike.advance(track,0.15,0,0,false)
+				if bike.on_ground or bike.compression!=Vector2.ZERO or bike.lift<=0: return false
+				bike.advance(track,0.9,0,0,false)
+				if not bike.on_ground or bike.crashed: return false
+			3:
+				bike.advance(track,0.2,0,0,false,false,false,true)
+				if bike.speed>=4 or bike.compression.x<=bike.compression.y: return false
+			4:
+				bike.advance(track,0.9,0,0,false,true)
+				if bike.contact[0] or not bike.contact[1] or bike.wheelie<0.4: return false
+				bike.advance(track,0.65,0,0,false,false,false,false,true)
+				if not bike.contact[0] or bike.crashed: return false
+			5:
+				for n in 120:
+					bike.weight_target = 1
+					bike.advance(track,1.0/60,0,0,false,true)
+				if not bike.crashed or bike.reason!="Looped out": return false
+	return true
