@@ -4,11 +4,12 @@ signal ride_requested(index: int, colours: Array, person: int, fit: int)
 signal dismount_requested
 signal reset_requested
 signal map_requested(index: int)
-const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run","Switchback   •   Test track"]
+const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run","Switchback   •   Test track","Summit Send   •   Big air"]
 const DESCRIPTIONS := ["A gentle grade and open room to shape your own lines.",
 	"Sunlit Aussie bush, pale gums and dry, rolling hills.",
 	"A steep forest descent. Dodge the trunks or clear a line.",
-	"Ride the test line. R restarts. Edits reset when you leave."]
+	"Ride the test line. R restarts. Edits reset when you leave.",
+	"Steep chute, flat run-in and a giant gap. R restarts."]
 const RESOLUTIONS := [Vector2i.ZERO,Vector2i(1024,768),Vector2i(1280,720),Vector2i(1280,960),
 	Vector2i(1440,900),Vector2i(1440,1080),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
 var resolution := HSlider.new()
@@ -235,7 +236,7 @@ func setup_maps(panel):
 	for page in [maps,bag]:
 		panel.add_child(page)
 		page.hide()
-		page.add_theme_constant_override("separation",14)
+		page.add_theme_constant_override("separation",10)
 		page.custom_minimum_size.x = 480
 		var title := Label.new()
 		title.text = "CHOOSE MAP" if page==maps else "INVENTORY"
@@ -249,7 +250,7 @@ func setup_maps(panel):
 		maps.add_child(description)
 		descriptions.append(description)
 	var note := Label.new()
-	note.text = "Your progress, trails and logs are saved locally."
+	note.text = "Bonus course edits reset when you leave."
 	note.modulate = Color("a4d9bd")
 	maps.add_child(note)
 	button(maps,"Back",close_trail_menu)
@@ -269,8 +270,9 @@ func open_maps():
 		map_buttons[i].disabled = locked
 		var hint := "    •    Return to start" if i==current_map else ""
 		if locked: hint = "    •    Ride %d builds" % [0,25,100][i]
-		elif not god_mode and career.stage==0: hint = "    •    Starter clearing"
-		elif not god_mode and career.stage>=3: hint = "    •    Trail complete" if career.finished[i] else "    •    Build a trail"
+		elif i<career.MAP_STAGE.size() and not god_mode:
+			if career.stage==0: hint = "    •    Starter clearing"
+			elif career.stage>=3: hint = "    •    Trail complete" if career.finished[i] else "    •    Build a trail"
 		map_buttons[i].text = MAPS[i]+hint
 	map_buttons[current_map].grab_focus()
 

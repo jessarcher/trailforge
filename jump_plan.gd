@@ -41,7 +41,9 @@ var size: Vector3
 var cells := PackedInt32Array()
 var target := PackedFloat32Array()
 var footprint := {}
+const SCOOP := 0.14
 var required := 0.0
+var fill_rate := 1.0
 var area: float
 var valid := true
 var overlaps := false
@@ -106,6 +108,19 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 				h = joined_height(h,foundation(world,i),world.original[i])
 			target.append(h)
 			required += (h-world.original[i])*area
+	# An outline supplies bulk fill alongside each player scoop. Scale
+	# labour with the square root of the missing volume, not total height.
+	# Lock the rate at placement so each full load moves the bar equally.
+	var loads := maxf(0,remaining(world.heights))/SCOOP
+	if kind!=HOLE and loads>1:
+		fill_rate = loads/maxi(1,roundi(sqrt(loads)))
+
+func fill_scoops(missing: float) -> int:
+	return maxi(0,ceili((missing-0.00001)/(SCOOP*fill_rate)))
+
+func deposit(volume: float, missing: float) -> float:
+	# The last scoop can return real surplus, never leftover bonus dirt.
+	return maxf(volume,minf(missing,volume*fill_rate))
 
 func inside_grid(world, p: Vector3) -> bool:
 	return maxf(absf(p.x),absf(p.z))<world.EXTENT

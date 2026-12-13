@@ -56,8 +56,8 @@ func refresh(world,screen: Vector2):
 	last = key
 	var goal: Array
 	if course:
-		var section: Array = course.SECTIONS[course.sector]
-		goal = [section[1].to_upper(),section[2]+"   •   R restart" if world.bike.visible else "Test track   •   Edits reset when you leave",roundi(course.station),roundi(course.FINISH)]
+		var section: Array = course.sections[course.sector]
+		goal = [section[1].to_upper(),section[2]+"   •   R restart" if world.bike.visible else "Test track   •   Edits reset when you leave",roundi(course.station),roundi(course.finish_distance)]
 	elif world.pause_menu.god_mode:
 		goal = ["GOD MODE","All areas open  •  Career progress paused",1,1]
 	else:

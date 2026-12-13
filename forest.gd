@@ -8,7 +8,7 @@ const START_EXTENT := 24.0
 var career := preload("res://career.gd").new()
 var progress := preload("res://trail_progress.gd").new()
 var EXTENT: float:
-	get: return START_EXTENT if level()==0 else FULL_EXTENT
+	get: return START_EXTENT if level()==0 and not course else FULL_EXTENT
 var displayed_extent := 0.0
 var switching := false
 var view := preload("res://player_view.gd").new()
@@ -24,7 +24,9 @@ func level() -> int:
 var bike := preload("res://ride.gd").new()
 var worker := preload("res://trail_worker.gd").new()
 const FlowLine = preload("res://flow_line.gd")
-var course: FlowLine
+const BigAir = preload("res://big_air.gd")
+const RideCourse = preload("res://ride_course.gd")
+var course: RideCourse
 var map_id := 0
 var grade := 0.072
 var sun := DirectionalLight3D.new()
@@ -336,7 +338,8 @@ func stroke(p: Vector3, mode: int) -> bool:
 	if not pause_menu.god_mode and ((mode==-1 and scoops.size()>=scoop_limit) or (mode==1 and scoops.is_empty())):
 		return false
 	var guided: bool = mode==1 and plan!=null and plan.contains(p)
-	if guided and plan.remaining(heights)<=spare_soil+0.00001:
+	var missing := plan.remaining(heights)-spare_soil if guided else 0.0
+	if guided and missing<=0.00001:
 		return false
 	# A full scoop needs enough space to avoid creating a needle of dirt.
 	var brush := radius
@@ -353,7 +356,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 				total += weight
 	if total==0:
 		return false
-	var volume := minf(0.14,total*STEP*STEP*0.22)
+	var volume := minf(JumpPlan.SCOOP,total*STEP*STEP*0.22)
 	remember(plan.cells if guided else PackedInt32Array(points.keys()))
 	# The unlimited shovel leaves the normal inventory intact, including on undo.
 	if mode==-1 and not pause_menu.god_mode:
@@ -361,8 +364,9 @@ func stroke(p: Vector3, mode: int) -> bool:
 	elif mode==1:
 		if not pause_menu.god_mode:
 			volume = scoops.pop_back()
+			if guided: volume = plan.deposit(volume,missing)
 		elif guided:
-			volume = plan.remaining(heights)-spare_soil
+			volume = missing
 		if guided:
 			# Spread the load across the footprint so a tall pile cannot
 			# block the player's view before the jump can be packed.
@@ -548,7 +552,7 @@ func tick(dt):
 		var grounded_before := bike.on_ground
 		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
 			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
-		if not pause_menu.god_mode and not bike.crashed and (grounded_before or bike.on_ground):
+		if not course and not pause_menu.god_mode and not bike.crashed and (grounded_before or bike.on_ground):
 			var old_stage := career.stage
 			career.ride(map_id,before,bike.position)
 			if career.stage!=old_stage: change_access(false)
@@ -687,9 +691,11 @@ func show_guide():
 		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [str(roundi(plan.scale_factor*100))+"%"+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
 		if plan.kind==JumpPlan.HOLE and ready:
 			guide.text = "Bomb hole    •    Excavated  %d%%\n" % floori(100.0*passes/JumpPlan.PASSES)
-		guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design") if ready else "Add %.2f m³ inside the outline with %s" % [ceilf(missing*100)/100,controls.label("Deposit")]
-		if not ready and not pause_menu.god_mode:
-			guide.text += "   •   ~%d full scoops" % ceili(missing/0.14)
+		if ready:
+			guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design")
+		else:
+			var loads := 1 if pause_menu.god_mode else plan.fill_scoops(missing)
+			guide.text += "Add %d full scoop%s inside the outline with %s" % [loads,"" if loads==1 else "s",controls.label("Deposit")]
 		guide.text += "\n%s  Cancel design     •     %.2f m³ spare soil" % [controls.label("Cancel plan"),spare_soil]
 		var offset := plan.center-eye.position
 		offset.y = 0
@@ -981,7 +987,7 @@ func reset_map():
 	feet = elevation(eye.position)
 	view_height = 1.65
 	eye.position.y = feet+view_height
-	eye.rotation = Vector3(-0.36,PI/2 if course else 0,0)
+	eye.rotation = Vector3(-0.36,course.start_yaw if course else 0,0)
 	vertical_speed = 0
 	grounded = true
 	worker.pose(self,0)
@@ -991,10 +997,16 @@ func reset_map():
 	notice_time = 3
 
 func spawn_point() -> Vector3:
-	if course: return FlowLine.line(0)
+	if course: return course.line(0)
 	return Vector3(0,0,86 if map_id==2 else 9)
 
 func make_terrain():
+	if map_id==BigAir.MAP:
+		grade = 0
+		course = BigAir.new()
+		add_child(course)
+		course.shape(self)
+		return
 	grade = [0.072,0.106,0.39,0.39][map_id]
 	var ripple := PackedFloat32Array()
 	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
@@ -1025,14 +1037,14 @@ func switch_map(index: int):
 	if index<0 or index>=pause_menu.MAPS.size(): return
 	if index==map_id:
 		if bike.visible:
-			bike.yaw = PI/2 if course else 0
+			bike.yaw = course.start_yaw if course else 0
 			bike.position = spawn_point()
 			bike.reset_motion(self)
 		else:
 			eye.position = spawn_point()
 			feet = elevation(eye.position)
 			eye.position.y = feet+view_height
-			eye.rotation = Vector3(-0.36,PI/2 if course else 0,0)
+			eye.rotation = Vector3(-0.36,course.start_yaw if course else 0,0)
 			vertical_speed = 0
 			grounded = true
 		return
@@ -1062,6 +1074,8 @@ func switch_map(index: int):
 	if course:
 		course.build(self)
 		course.decorate(self)
+	displayed_extent = EXTENT
+	show_area()
 	woodland.build(self,sun)
 	meadows.clear()
 	detailed.clear()
@@ -1128,7 +1142,7 @@ func build_timber():
 	notice_time = 3
 
 func record_build():
-	if pause_menu.god_mode: return
+	if course or pause_menu.god_mode: return
 	history.back().feature = career.complete(map_id,plan)
 	career.save(self)
 

@@ -264,7 +264,10 @@ func refresh(plan: Plan):
 	place.text = "Build   [Enter]" if timber_build else "Outline   [Enter]"
 	place.disabled = not plan.valid or game.blocked or plan.touches_wood or (timber_build and not game.pause_menu.god_mode and game.timber.logs<plan.log_cost())
 	var volume: float = plan.remaining(game.heights)
-	var soil := "%.2f m³ to add" % maxf(0,volume-game.spare_soil) if volume>=0 else "%.2f m³ recovered" % -volume
+	var loads := plan.fill_scoops(volume-game.spare_soil)
+	if game.pause_menu.god_mode: loads = mini(1,loads)
+	var soil := "%d full scoop%s" % [loads,"" if loads==1 else "s"]
+	if loads==0: soil = "Ready to smooth" if volume>=0 else "%.2f m³ recovered" % -volume
 	if timber_build:
 		var shortfall: int = plan.log_cost()-game.timber.logs
 		soil = "Wood    •    %d logs" % plan.log_cost() if shortfall<=0 else "Need %d more logs" % shortfall

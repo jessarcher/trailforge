@@ -51,6 +51,15 @@ func run():
 		change += game.heights[i]-game.original[i]
 	ok = ok and absf(change)<0.001
 	print("Three scoops, overflow, undo and deposit: ",ok)
+	var dirt := check_starter_dirt(game)
+	print("Reduced dirt, fill estimate and deposit undo: ",dirt)
+	var summit := check_summit(game)
+	print("Summit Send, six bikes coasting and pedalling: ",summit)
+	ok = ok and dirt and summit
+	game.career = load("res://career.gd").new()
+	game.career.path = ""
+	game.pause_menu.career = game.career
+	game.reset_map()
 	var milestones := check_career(game)
 	print("Career, saved terrain, God Mode, mounting and Sandbox: ",milestones)
 	ok = ok and milestones
@@ -164,9 +173,12 @@ func check_design(game, kind: int, tier: float) -> bool:
 	var stock := maxf(0.0,plan.remaining(game.heights)-0.35)
 	for i in plan.cells:
 		game.heights[i] += stock/(plan.area*plan.cells.size())
+	var assisted := 0.0
 	for j in 6:
 		if plan.remaining(game.heights)<=0.00001: break
 		game.stroke(supply+Vector3(0,0,j%8),-1)
+		var scoop: float = game.scoops.back()
+		assisted += plan.deposit(scoop,plan.remaining(game.heights))-scoop
 		game.stroke(point,1)
 	# The starting scoop may cross the outline. It must leave no
 	# extra height on either shoulder, even on rotated mini jumps.
@@ -186,7 +198,7 @@ func check_design(game, kind: int, tier: float) -> bool:
 			change += game.heights[i]-game.original[i]
 			if not plan.footprint.has(i) and game.heights[i]>outside[i]+0.00001:
 				return false
-	if absf(change*plan.area+game.spare_soil-stock)>0.001: return false
+	if absf(change*plan.area+game.spare_soil-stock-assisted)>0.001: return false
 	key(game,KEY_Z)
 	if game.passes!=7 or game.plan!=plan: return false
 	key(game,KEY_X)
@@ -1200,3 +1212,67 @@ func check_fast_jumps(game) -> bool:
 					print("Failed landing on map ",map," / ",game.JumpPlan.NAMES[kind]," at ",touchdown)
 					return false
 	return true
+
+func check_starter_dirt(game) -> bool:
+	game.reset_map()
+	var point := Vector3.ZERO
+	game.begin_design(point)
+	game.preview(2,0)
+	var design = game.plan
+	var loads: int = design.fill_scoops(design.remaining(game.heights))
+	if loads<10 or loads>16 or not ("%d full scoops" % loads in game.drone.info.text): return false
+	game.place_design()
+	for j in loads:
+		if not game.stroke(Vector3(8,0,j%5),-1): return false
+		if not game.stroke(point,1): return false
+		var left: int = design.fill_scoops(design.remaining(game.heights))
+		if left!=loads-j-1: return false
+		if left>0 and game.smooth_jump(point): return false
+	key(game,KEY_Z)
+	if game.scoops.size()!=1 or design.fill_scoops(design.remaining(game.heights))!=1: return false
+	if not game.stroke(point,1): return false
+	for j in 8:
+		if not game.smooth_jump(point): return false
+	if game.spare_soil>0.1401 or game.career.built!=1: return false
+	for j in design.cells.size():
+		if not is_equal_approx(game.heights[design.cells[j]],design.target[j]): return false
+	print("Starter tabletop: ",loads," scoops")
+	return true
+
+func check_summit(game) -> bool:
+	var menu = game.pause_menu
+	var bike = game.bike
+	var previous: PackedFloat32Array = game.heights.duplicate()
+	menu.open()
+	menu.open_maps()
+	if not menu.map_buttons[4].visible or menu.map_buttons[4].disabled: return false
+	menu.map_buttons[4].pressed.emit()
+	if game.map_id!=4 or not bike.visible or game.EXTENT!=96 or menu.god_mode: return false
+	if not game.timber.trunks[0].visible: return false
+	var course = game.course
+	if game.elevation(course.line(0))-game.elevation(course.line(114))<80: return false
+	if not is_equal_approx(game.elevation(course.line(115)),game.elevation(course.line(125))): return false
+	for model in 6:
+		game.start_ride(model,menu.bike_colours())
+		for pedal in [0.0,1.0]:
+			key(game,KEY_R)
+			var start := 0.0
+			var landed := false
+			var stopped := false
+			for frame in 60*18:
+				var s: float = course.locate(bike.position).x
+				var air: float = bike.air_time
+				bike.advance(game,1.0/60,pedal if s<180 else 0.0,0,s>187)
+				if bike.crashed: return false
+				if air==0 and bike.air_time>0: start = s
+				if bike.on_ground and air>1.0:
+					if s<course.CATCH or s>course.RUNOUT or s-start<30: return false
+					landed = true
+				if landed and bike.speed<0.1:
+					stopped = true
+					break
+			if not landed or not stopped: return false
+	game.reset_map()
+	if game.heights!=course.built_heights: return false
+	game.switch_map(0)
+	return game.EXTENT==24 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0

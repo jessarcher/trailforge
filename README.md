@@ -53,9 +53,11 @@ Open **Esc → Choose map**. Select your current map to return to the start with
 | Gumtree Ridge | Rolling Australian bush, pale gums and dry grass |
 | Gravity Run | A steep descent through pines with an average grade of 39% |
 
+**Summit Send** is a bonus ride available from the start. The chute drops 83 m, levels out for 12 m and feeds a 3.9 m kicker. Coast straight down for your first run. The amber flags mark takeoff and the white flags mark the start of the landing. Brake on the runout. Press **R** on the bike to try again. The ride leaves career progress alone and edits reset when you leave.
+
 ![Gravity Run with the speed-only HUD](docs/gravity.png)
 
-Your progress, trails, harvested trees and inventory save locally. Only the current session keeps undo history and unfinished outlines. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. Resetting clears undo history and uncredited builds on that map. Earned unlocks and settings stay with you.
+Your career progress, trails, harvested trees and inventory save locally. Only the current session keeps undo history and unfinished outlines. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. Resetting clears undo history and uncredited builds on that map. Earned unlocks and settings stay with you.
 
 <details>
 <summary>Hidden test course and trail tuning</summary>
@@ -151,7 +153,7 @@ Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and tur
 2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
 3. Use **Q / E** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. Short ticks around the centre show the spacing. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
 4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
-5. Right-click inside the outline to spread scoops if the design needs dirt. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design on that map.
+5. Right-click inside the outline to spread scoops if the design needs dirt. Each guided deposit adds extra fill. The preview and guide show the full scoops needed. A default Fast tabletop on clear ground takes about 14 full scoops, a kicker about five and a roller about two. Small brushes can carry partial scoops. Freehand digging and timber costs stay the same. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design on that map.
 6. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
 
 Where a new outline crosses a finished design, the higher surface wins. Turn on **Merge** in the preview or press **M** to round the seam with extra dirt. The outline and dirt estimate update before you place it. You can still dig into the join or smooth it by hand.

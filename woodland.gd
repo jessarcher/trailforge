@@ -5,6 +5,8 @@ var rng := RandomNumberGenerator.new()
 var surface := SurfaceTool.new()
 var material := StandardMaterial3D.new()
 var limit: float
+const BigAir = preload("res://big_air.gd")
+var summit := false
 var bush := false
 var grade := 0.072
 var variants: Array[Mesh] = []
@@ -12,6 +14,7 @@ var variants: Array[Mesh] = []
 func build(world, sun: DirectionalLight3D):
 	for child in get_children(): child.free()
 	variants.clear()
+	summit = world.map_id==BigAir.MAP
 	bush = world.map_id==1
 	grade = world.grade
 	rng.seed = 4367+world.map_id
@@ -137,7 +140,7 @@ func evergreen(variant: int) -> ArrayMesh:
 
 func land(x: float,z: float) -> float:
 	var edge := maxf(absf(x),absf(z))-limit
-	var slope := z*grade
+	var slope := BigAir.ground((176-x-z)*0.70710678118) if summit else z*grade
 	var hill := (sin(x*0.27)+cos(z*0.32))*0.85+sin((z+x)*0.13)
 	return slope+smoothstep(0,10,edge)*hill+maxf(0,edge)*0.11
 

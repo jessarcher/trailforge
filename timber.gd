@@ -71,7 +71,7 @@ func plant(removed: Dictionary):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7221+game.map_id
 	var spawn: Vector3 = game.spawn_point()
-	var count: int = [72,215,325,470][game.map_id]
+	var count: int = [72,215,325,470,370][game.map_id]
 	for i in count:
 		var pos := Vector3.ZERO
 		for attempt in 50:
@@ -92,7 +92,7 @@ func plant(removed: Dictionary):
 		tree.position = pos
 		add_child(tree)
 		trunks.append(tree)
-		tree.visible = game.level()>0
+		tree.visible = game.level()>0 or game.course!=null
 		var cell := bin_at(pos)
 		if not bins.has(cell): bins[cell] = []
 		bins[cell].append(trunks.size()-1)
@@ -103,7 +103,7 @@ func bin_at(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/6),floori(p.z/6))
 
 func nearby(p: Vector3, radius: float, planting := false) -> int:
-	if not planting and game.level()==0: return -1
+	if not planting and game.level()==0 and not game.course: return -1
 	var cell := bin_at(p)
 	for z in range(cell.y-1,cell.y+2):
 		for x in range(cell.x-1,cell.x+2):
@@ -116,7 +116,7 @@ func nearby(p: Vector3, radius: float, planting := false) -> int:
 	return -1
 
 func obstructs(plan) -> bool:
-	if game.level()==0: return false
+	if game.level()==0 and not game.course: return false
 	for i in trunks.size():
 		if not felled.has(i) and plan.contains(trunks[i].position): return true
 	return false

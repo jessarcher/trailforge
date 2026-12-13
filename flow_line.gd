@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://ride_course.gd"
 
 # Switchback is laid out by station (metres along the unbent straights and
 # arcs) and signed offset to the rider's right. The two chicanes add a
@@ -28,7 +28,6 @@ const GRADES := [[0,0.19],[37,0.115],[99,0.033],[192,-0.028],[254,0.105],
 	[315,0.028],[388,-0.024],[421,0.145],[484,0.026],[566,0.11],[650,0.07],[682,0.005]]
 # The hill supplies only the grade. Every surface on it comes from a
 # player recipe, expressed as the same integer percentages as the drone.
-const Plan = preload("res://jump_plan.gd")
 # Name, design, scale, width, height, length, lip, wood.
 const RECIPES := [
 	["Skyline",2,100,200,100,100,100,false],
@@ -55,18 +54,18 @@ const FEATURES := [
 	[418,11],[448,4],[466,11],[482,5],
 	[595,8],[608,10],[623,12],[650,6],[682,7]]
 var grade_samples := PackedFloat32Array()
-var built_heights := PackedFloat32Array()
 var jump_marks := []
-var surface := PackedByteArray()
-var deck := {}
-var sector := 0
-var station := 0.0
+
+func _init():
+	start_yaw = PI/2
+	sections = SECTIONS
+	finish_distance = FINISH
 
 static func weave(s: float) -> float:
 	var f := clampf((s-207)/95,0,1)
 	return 4.5*sin(TAU*f)*pow(sin(PI*f),2)
 
-static func line(s: float) -> Vector3:
+func line(s: float) -> Vector3:
 	var row := clampi(floori((s-20)/PERIOD),0,3)
 	var sign_x := -1.0 if row%2==0 else 1.0
 	var d := s-20-row*PERIOD
@@ -76,10 +75,10 @@ static func line(s: float) -> Vector3:
 	var a := (d-RUN)/R
 	return Vector3(sign_x*(60+R*sin(a)),0,z+R*(cos(a)-1))
 
-static func heading(s: float) -> Vector3:
+func heading(s: float) -> Vector3:
 	return (line(s+0.15)-line(s-0.15)).normalized()
 
-static func locate(p: Vector3) -> Vector2:
+func locate(p: Vector3) -> Vector2:
 	# Two return bends on the west edge, one on the east.
 	if p.x < -60 or (p.x>60 and absf(p.z)<42):
 		var bend := 1 if p.x>60 else (0 if p.z>0 else 2)
@@ -146,46 +145,7 @@ func build(world):
 		for j in count:
 			place(world,lerpf(start+4,end-4,float(j)/(count-1)),15)
 	place(world,402.5,16)
-	built_heights = world.heights.duplicate()
-	surface = world.packed.duplicate()
-	deck = world.planks.duplicate()
-
-func update_station(pos: Vector3):
-	station = clampf(locate(pos).x,0,FINISH)
-	sector = 0
-	while sector+1<SECTIONS.size() and station>=SECTIONS[sector+1][0]: sector+=1
-
-func on_route(id: int, tiles: int) -> bool:
-	var center := Vector3((id%tiles+0.5)*8-96,0,(floori(float(id)/tiles)+0.5)*8-96)
-	return absf(locate(center).y)<11
-
-const INK := Color("14282d")
-const GOLD := Color("ffb425")
-const WHITE := Color("f9f3df")
-var signage := MultiMesh.new()
-var markers: Array[Transform3D] = []
-var colors := PackedColorArray()
-
-func beam(a: Vector3, b: Vector3, thickness: float, color: Color, depth := 0.0):
-	var along := (b-a).normalized()
-	var ref := Vector3.UP if absf(along.y)<0.99 else Vector3.FORWARD
-	var side := along.cross(ref).normalized()
-	var shape := Basis(along*(a.distance_to(b)),side.cross(along)*thickness,side*(depth if depth>0 else thickness))
-	markers.append(Transform3D(shape,(a+b)*0.5))
-	colors.append(color)
-
-func caption(at: Vector3, dir: Vector3, text: String):
-	var sign_board := Label3D.new()
-	sign_board.pixel_size = 0.0085
-	sign_board.font_size = 66
-	sign_board.outline_size = 0
-	sign_board.text = text
-	sign_board.modulate = WHITE
-	sign_board.visibility_range_end = 80
-	sign_board.double_sided = false
-	add_child(sign_board)
-	sign_board.position = at
-	sign_board.look_at(at+dir)
+	snapshot(world)
 
 func decorate(world):
 	var up := Vector3.UP
@@ -245,17 +205,4 @@ func decorate(world):
 				beam(last,p,0.12,Color("c89864"))
 				beam(last-up*0.44,p-up*0.44,0.10,Color("8f613c"))
 			last = p
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	var cube := BoxMesh.new()
-	cube.material = material
-	signage.mesh = cube
-	signage.transform_format = MultiMesh.TRANSFORM_3D
-	signage.use_colors = true
-	signage.instance_count = markers.size()
-	for i in markers.size():
-		signage.set_instance_transform(i,markers[i])
-		signage.set_instance_color(i,colors[i])
-	var group := MultiMeshInstance3D.new()
-	group.multimesh = signage
-	add_child(group)
+	finish_signs()
