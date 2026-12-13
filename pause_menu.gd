@@ -61,11 +61,13 @@ var bob := HSlider.new()
 var bob_label := Label.new()
 var god_mode := false
 var secret_button: Button
+var god_toggle := CheckButton.new()
+var god_unlocked := false
 var puzzle := VBoxContainer.new()
 var answer := LineEdit.new()
 var hint := Label.new()
 
-const SETTINGS = "user://view.cfg"
+var settings_path := "user://view.cfg"
 var save_enabled := true
 var controls := preload("res://controls.gd").new()
 var main := VBoxContainer.new()
@@ -148,8 +150,9 @@ func setup(eye: Camera3D, shovel: Node3D):
 	settings.add_child(slider)
 	slider.value_changed.connect(set_fov)
 	var config := ConfigFile.new()
-	if FileAccess.file_exists(SETTINGS):
-		config.load(SETTINGS)
+	if FileAccess.file_exists(settings_path):
+		config.load(settings_path)
+	set_unlock(config.get_value("secrets","god_mode_unlocked",false))
 	rider_choice.select(clampi(config.get_value("rider","model",0),0,1))
 	for i in 2:
 		rider_sizes[i] = clampi(config.get_value("rider","size_%d" % i,rider_sizes[i]),0,2)
@@ -392,7 +395,8 @@ func save_settings():
 	config.set_value("view","show_fps",show_fps.button_pressed)
 	config.set_value("audio","volume",volume.value)
 	controls.store(config)
-	config.save(SETTINGS)
+	config.set_value("secrets","god_mode_unlocked",god_unlocked)
+	config.save(settings_path)
 
 func back():
 	save_settings()
@@ -470,6 +474,9 @@ func setup_puzzle(panel: PanelContainer):
 	secret_button.mouse_entered.connect(reveal.bind(true))
 	secret_button.mouse_exited.connect(reveal.bind(false))
 	reveal(false)
+	god_toggle.text = "God Mode"
+	god_toggle.toggled.connect(set_god_mode)
+	main.add_child(god_toggle)
 	panel.add_child(puzzle)
 	puzzle.custom_minimum_size.x = 360
 	puzzle.add_theme_constant_override("separation",16)
@@ -488,13 +495,10 @@ func setup_puzzle(panel: PanelContainer):
 	puzzle.hide()
 
 func reveal(hovered: bool):
-	secret_button.modulate.a = 1.0 if god_mode or hovered else 0.0
-	secret_button.focus_mode = Control.FOCUS_ALL if god_mode else Control.FOCUS_NONE
+	secret_button.modulate.a = 1.0 if hovered else 0.0
+	secret_button.focus_mode = Control.FOCUS_NONE
 
 func open_puzzle():
-	if god_mode:
-		set_god_mode(false)
-		return
 	main.hide()
 	hint.text = "You found a secret! What's the code?"
 	puzzle.show()
@@ -518,12 +522,20 @@ func check_answer(guess: String):
 		answer.select_all()
 		answer.grab_focus()
 		return
+	set_unlock(true)
+	save_settings()
 	set_god_mode(true)
 	close_puzzle()
 
+# Remember discovery on this device, never enable cheats on launch.
+func set_unlock(unlocked: bool):
+	god_unlocked = unlocked
+	secret_button.visible = not unlocked
+	god_toggle.visible = unlocked
+
 func set_god_mode(enabled: bool):
 	god_mode = enabled
-	secret_button.text = "Disable god mode" if enabled else "A hidden trail…"
+	god_toggle.set_pressed_no_signal(enabled)
 	reveal(false)
 	god_mode_changed.emit(enabled)
 

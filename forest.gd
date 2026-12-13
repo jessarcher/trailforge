@@ -378,10 +378,15 @@ func stroke(p: Vector3, mode: int) -> bool:
 			if points.has(i):
 				passes = 0
 				break
+	# Carry float32 rounding forward instead of losing part of a scoop
+	# across thousands of vertices on a long jump or an overlapping bank.
+	var carry := 0.0
 	for i in points:
 		var before := heights[i]
 		if mode!=0:
-			heights[i] += mode*volume*points[i]/(total*STEP*STEP)
+			var wanted: float = before+mode*volume*points[i]/(total*STEP*STEP)+carry
+			heights[i] = wanted
+			carry = wanted-heights[i]
 		if mode==1 and not guided:
 			# Copy on write so undo snapshots still reference the old layers.
 			var layers: Dictionary = loose.get(i,{}).duplicate()
@@ -663,7 +668,7 @@ func preview(choice: int, angle: float):
 	if choice<0 or choice>=career.DESIGN_COUNT[level()]: return
 	heading = angle
 	drone.snap_anchor()
-	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0)
+	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected)
 	blocked = timber.obstructs(plan)
 	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire,true)
@@ -820,8 +825,7 @@ func smooth_jump(p: Vector3) -> bool:
 	passes += 1
 	swing_mode = 0
 	if passes==JumpPlan.PASSES:
-		for i in plan.cells:
-			packed[i] = 1
+		plan.finish(self)
 	rebuild(plan.cells+spill)
 	if passes==JumpPlan.PASSES:
 		record_build()
@@ -951,7 +955,7 @@ func reset_map():
 	planks.clear()
 	drone.wood.set_pressed_no_signal(false)
 	clear_design()
-	heights = original.duplicate()
+	heights = course.built_heights.duplicate() if course else original.duplicate()
 	timber.plant({})
 	if course:
 		packed = course.surface.duplicate()
@@ -971,6 +975,7 @@ func reset_map():
 	controls.clear_latches()
 	tools.debris.emitting = false
 	radius = 1
+	drone.pace.select(JumpPlan.Pace.FAST)
 	for i in drone.knobs.size(): drone.knobs[i].set_value_no_signal(0 if i==4 else 100)
 	eye.position = spawn_point()
 	feet = elevation(eye.position)
@@ -1014,7 +1019,6 @@ func make_terrain():
 		course = FlowLine.new()
 		add_child(course)
 		course.shape(self)
-		course.decorate(self)
 
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
@@ -1055,6 +1059,9 @@ func switch_map(index: int):
 	history = []
 	loose = {}
 	scoops = []
+	if course:
+		course.build(self)
+		course.decorate(self)
 	woodland.build(self,sun)
 	meadows.clear()
 	detailed.clear()
@@ -1112,14 +1119,7 @@ func build_timber():
 	history.back().cost = cost
 	history.back().plan = null
 	timber.logs -= cost
-	for j in plan.cells.size():
-		var i := plan.cells[j]
-		heights[i] = maxf(heights[i],plan.target[j])
-		packed[i] = 2
-		loose.erase(i)
-		var p := Vector3((i%N-HALF)*STEP,0,(floori(float(i)/N)-HALF)*STEP)
-		var uv := plan.trail_coords(p-plan.center)
-		planks[i] = Vector2(uv.x*plan.size.x*0.5,uv.y*plan.size.z)
+	plan.finish(self,true)
 	rebuild(plan.cells)
 	record_build()
 	clear_design()

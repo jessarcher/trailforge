@@ -1,26 +1,36 @@
 extends RefCounted
 
-# Width, length and height in metres. Positive local Z is the ride direction.
+# Width, height and length in metres. Positive local Z is the ride direction.
 const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm", "Landing", "Step-up", "Bomb hole",
 	"Double", "Triple", "Step-down", "Drop",
 	"Pump straight", "Rhythm line", "Whoops", "Camelback",
 	"Left hip", "Right hip", "Left shark fin", "Right shark fin",
-	"Spine", "Dirt quarter", "Volcano", "Halfpipe"]
+	"Spine", "Dirt quarter", "Volcano", "Halfpipe", "Trail straight"]
 const BASIC_COUNT = 8
-const GROUPS = ["JUMPS & DROPS","PUMP TRACK","DIRECTIONAL","DIRT PARK"]
+const GROUPS = ["JUMPS & DROPS","PUMP TRACK","DIRECTIONAL","DIRT PARK","CONNECTORS"]
 const HOLE = 7
-const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,3.0), Vector3(2.0,0.75,4.5),
+const TRAIL = 24
+const SIZES = [Vector3(1.5,0.35,2.5), Vector3(1.75,0.65,9), Vector3(2.4,0.75,25.5),
 	Vector3(2.8,1.1,PI*1.6),Vector3(2.8,1.1,PI*1.6),
-	Vector3(2.3,0.92,4.6),Vector3(2.4,1.18,7.8),Vector3(2.8,0.72,5.2),
-	Vector3(2.4,0.92,9),Vector3(2.6,1.1,12),Vector3(2.6,1.4,10),Vector3(2.6,1.2,7),
-	Vector3(2,0.45,12),Vector3(2.2,0.8,14),Vector3(2,0.24,10),Vector3(2.5,0.87,7),
-	Vector3(4,1,6),Vector3(4,1,6),Vector3(3.5,1.25,5),Vector3(3.5,1.25,5),
-	Vector3(2.8,1.05,5),Vector3(3.5,1.6,5.5),Vector3(5,1.1,5),Vector3(4.5,1.3,9)]
+	Vector3(2.3,0.92,14),Vector3(2.4,1.18,26),Vector3(2.8,0.72,5.2),
+	Vector3(2.4,0.92,29),Vector3(2.6,1.1,31),Vector3(2.6,1.4,34),Vector3(2.6,1.2,16),
+	Vector3(2,0.45,12),Vector3(2.2,0.8,14),Vector3(2,0.24,10),Vector3(2.5,0.87,29),
+	Vector3(4,1,29),Vector3(4,1,29),Vector3(3.5,1.25,18),Vector3(3.5,1.25,18),
+	Vector3(2.8,1.05,5),Vector3(3.5,1.6,5.5),Vector3(5,1.1,5),Vector3(4.5,1.3,9),Vector3(3,0.06,10)]
+# At fixed speed, flight distance grows with launch slope (height/run).
+# Scaling run and catch together by sqrt(height) keeps their ratio usable.
+# SIZES uses fast approaches. Shorter run lengths for trail-speed lines.
+const TRAIL_RUNS = {1:6.0,2:16.5,5:9.5,6:16.5,8:18.5,9:20.0,10:22.0,11:10.0,
+	15:18.0,16:16.0,17:16.0,18:11.0,19:11.0}
+enum Pace { FAST, TRAIL, COMPACT }
 var turn := 0.0
 var bend_radius := 0.0
 var scale_factor: float
 var grade_height: float
 var grade: float
+var follow_ground := false
+var grade_run := false
+var ends := Vector2.ZERO
 var touches_wood := false
 const PASSES = 8
 var kind: int
@@ -39,13 +49,22 @@ var merge := false
 var bias := 0.0
 var lip := 1.0
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST):
 	lip = clampf(steepness,0.6,2.2)
 	bias = skew
 	merge = blend_join
 	kind = choice
 	scale_factor = factor
 	size = SIZES[kind]*factor*dimensions
+	if kind in TRAIL_RUNS:
+		var run: float = SIZES[kind].z if pace==Pace.FAST else TRAIL_RUNS[kind]
+		if pace==Pace.COMPACT: run *= 0.5
+		if pace==Pace.FAST and world.map_id==2:
+			# Give the catch more room on the long descents.
+			run *= 1.10
+		size.z = run*sqrt(factor)*dimensions.z
+	follow_ground = world.course!=null or kind==TRAIL
+	grade_run = world.map_id in [1,2] and kind in TRAIL_RUNS and pace==Pace.FAST
 	if kind in [3,4]:
 		# The inside radius must stay positive.
 		size.x = minf(size.x,size.z*1.21)
@@ -56,16 +75,19 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	grade_height = world.elevation(center,world.original)
 	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
 	side = forward.cross(Vector3.UP)
+	if grade_run:
+		ends = Vector2(world.elevation(trail_point(0,0),world.original),world.elevation(trail_point(0,1),world.original))
 	area = world.STEP*world.STEP
-	var margin := size.z*0.5+size.x*0.5
-	var extent := int(ceil(margin/world.STEP))
+	var span := side.abs()*size.x+forward.abs()*size.z if turn==0 else Vector3.ONE*(size.x+size.z)
+	var ex := ceili(span.x*0.5/world.STEP)
+	var ez := ceili(span.z*0.5/world.STEP)
 	var cx: int = roundi(center.x/world.STEP)+world.HALF
 	var cz: int = roundi(center.z/world.STEP)+world.HALF
 	# Clip work to the grid plus one vertex to detect out-of-bounds designs.
 	if not inside_grid(world,trail_point(0,0)) or not inside_grid(world,trail_point(0,1)):
 		valid = false
-	for z in range(maxi(0,cz-extent),mini(world.N,cz+extent+1)):
-		for x in range(maxi(0,cx-extent),mini(world.N,cx+extent+1)):
+	for z in range(maxi(0,cz-ez),mini(world.N,cz+ez+1)):
+		for x in range(maxi(0,cx-ex),mini(world.N,cx+ex+1)):
 			var d := Vector3((x-world.HALF)*world.STEP,0,(z-world.HALF)*world.STEP)-center
 			if not contains(center+d):
 				continue
@@ -115,6 +137,10 @@ func surface(base: float, d: Vector3) -> float:
 	var uv := trail_coords(d)
 	var u := absf(uv.x)
 	var t := clampf(uv.y,0,1)
+	if follow_ground: return base+profile(uv.x,t)
+	if grade_run:
+		var meet := shoulder(u)*smoothstep(0,0.11,minf(t,1-t))
+		return lerpf(base,lerpf(ends.x,ends.y,t),meet)+profile(uv.x,t)
 	var blend := shoulder(u)*smoothstep(0.0,0.25,minf(t,1-t))
 	return lerpf(base,grade_height+d.z*grade,blend)+profile(uv.x,t)
 
@@ -150,23 +176,24 @@ func profile(u: float,t: float) -> float:
 		return size.y*bank*smoothstep(0,0.32,minf(t,1-t))
 	var shape := 0.0
 	match kind:
+		TRAIL: shape = smoothstep(0,0.12,minf(t,1-t))
 		0: shape = pow(sin(PI*(face(t*2)*0.5 if t<0.5 else t)),2)
 		1:
 			shape = mound(t,0,0.76,1)
 		2: shape = ramp(t/0.36)*pow(cut((1-t)/0.36),1.5)
 		5: shape = cut(t/0.23)*pow(cut((1-t)/0.77),1.55)
 		6:
-			var takeoff := mound(t,0,0.32,0.44)
-			var landing := cut((t-0.46)/0.13)*pow(cut((1-t)/0.41),1.55)
-			shape = 0.62*takeoff+landing
+			var takeoff := mound(t,0,0.32,0.43)
+			var landing := cut((t-0.32)/0.21)*pow(cut((1-t)/0.47),1.55)
+			shape = maxf(0.70*takeoff,landing)
 		HOLE: shape = -pow(sin(PI*t),2)
 		8,9,10:
 			var triple := kind==9
 			var down := kind==10
 			var takeoff := mound(t,0,0.26,0.37)
-			var landing := cut((t-0.61)/0.11)*pow(cut((1-t)/0.28),1.55)
-			shape = takeoff+landing*(0.52 if down else 1.0)
-			if triple: shape += 0.66*mound(t,0.37,0.49,0.61)
+			var landing := cut((t-0.36)/0.23)*pow(cut((1-t)/0.41),1.55)
+			shape = maxf(takeoff,landing*(0.52 if down else 1.0))
+			if triple: shape = maxf(shape,0.66*mound(t,0.37,0.45,0.51))
 		11:
 			shape = ramp(t/0.55)*cut((0.82-t)/0.06)
 		12,13,14:
@@ -176,7 +203,7 @@ func profile(u: float,t: float) -> float:
 			shape = pow(sin(PI*(face(wave*2)*0.5 if wave<0.5 else wave)),2)
 			if kind==13: shape *= 0.48+0.26*floor(phase)
 		15:
-			shape = mound(t,0,0.29,0.5)+mound(t,0.5,0.71,1)+0.44*pow(sin(PI*t),8)
+			shape = mound(t,0,0.29,0.5)+mound(t,0.5,0.65,1)+0.44*pow(sin(PI*t),8)
 		16,17:
 			# Offset the landing across the trail and turn the crest diagonally.
 			var across := u*(-1 if kind==16 else 1)
@@ -221,7 +248,7 @@ func shape(heights: PackedFloat32Array, passes_left: int) -> float:
 func joined_height(new_y: float, old_y: float, base: float) -> float:
 	var high := maxf(new_y,old_y)
 	var width := minf(size.y*0.7,minf(new_y,old_y)-base)
-	if kind==HOLE: return old_y
+	if kind==HOLE or (kind==TRAIL and old_y<base): return old_y
 	if not merge or width<=0: return high
 	var weight := maxf(0,1-absf(new_y-old_y)/width)
 	return high+width*weight*weight*0.25
@@ -263,3 +290,19 @@ func draw(world, mesh: ImmediateMesh, minimal := false):
 
 func log_cost() -> int:
 	return maxi(3,ceili(size.x*size.z*(0.55+0.15*size.y)))
+
+# Finish a design identically whether packed by the player or placed at
+# map creation. The caller handles inventory, credit and undo history.
+func finish(world, wood := false):
+	for j in cells.size():
+		var i := cells[j]
+		if not wood:
+			world.heights[i] = target[j]
+			world.packed[i] = 1
+			continue
+		world.heights[i] = target[j] if grade_run else maxf(world.heights[i],target[j])
+		world.packed[i] = 2
+		world.loose.erase(i)
+		var p := Vector3((i%world.N-world.HALF)*world.STEP,0,(floori(float(i)/world.N)-world.HALF)*world.STEP)
+		var uv := trail_coords(p-center)
+		world.planks[i] = Vector2(uv.x*size.x*0.5,uv.y*size.z)

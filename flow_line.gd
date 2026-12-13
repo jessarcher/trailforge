@@ -26,23 +26,37 @@ const SECTIONS := [
 # Start, grade. Ease the grade change over the next 8 metres.
 const GRADES := [[0,0.19],[37,0.115],[99,0.033],[192,-0.028],[254,0.105],
 	[315,0.028],[388,-0.024],[421,0.145],[484,0.026],[566,0.11],[650,0.07],[682,0.005]]
-# Lip station, ramp length, height, deck length, landing length,
-# landing height and depth of the saddle between takeoff and landing.
-const JUMPS := [
-	[44,6.0,1.16,5.5,8.5,1.16,0.0],
-	[80,7.0,1.50,7.0,10.0,1.50,0.0],
-	[114,6.8,1.34,6.0,9.0,1.24,0.65],
-	[303,5.8,1.05,5.0,8.0,1.05,0.0],
-	[445,6.6,1.38,5.0,10.0,1.78,0.45],
-	[478,7.0,1.52,7.5,10.0,1.05,0.92],
-	[645,7.5,1.75,8.0,11.0,1.75,1.30],
-	[681,8.5,1.92,7.0,12.0,1.92,0.0]]
-# Centre, total length, height. Negative heights carve a bowl.
-const WAVES := [[20,10,0.43],[61,11,-0.57],[98,11,0.5],
-	[268,8,0.31],[277,9,0.41],[287,10,0.54],
-	[418,10,-0.65],[466,10,-0.45],[595,11,0.44],[608,12,0.61],[623,14,-0.86]]
-var profile := PackedFloat32Array()
-var banks := PackedFloat32Array()
+# The hill supplies only the grade. Every surface on it comes from a
+# player recipe, expressed as the same integer percentages as the drone.
+const Plan = preload("res://jump_plan.gd")
+# Name, design, scale, width, height, length, lip, wood.
+const RECIPES := [
+	["Skyline",2,100,200,100,100,100,false],
+	["High table",2,180,130,100,95,100,false],
+	["North double",8,140,155,100,91,100,false],
+	["Pump table",2,130,165,100,88,100,false],
+	["High road",6,155,140,100,92,100,false],
+	["Step-down",10,110,185,95,98,100,false],
+	["Big double",8,175,130,100,97,100,false],
+	["Finish table",2,210,110,100,100,100,false],
+	["Roll in",0,200,165,62,200,100,false],
+	["Pump roller",0,180,180,65,190,100,false],
+	["High roller",0,230,145,75,200,100,false],
+	["Bowl",7,150,125,55,140,100,false],
+	["Deep bowl",7,180,105,65,145,100,false],
+	["North bend",4,410,65,40,160,100,false],
+	["West return",3,410,65,40,160,100,false],
+	["Link",Plan.TRAIL,100,190,100,100,100,false],
+	["Boardwalk",Plan.TRAIL,100,175,100,190,100,true]]
+# Position along the line at the centre of each design, recipe index.
+const FEATURES := [
+	[20,8],[46,0],[62,11],[82,1],[98,8],[118,2],
+	[266,9],[277,8],[287,10],[305,3],
+	[418,11],[448,4],[466,11],[482,5],
+	[595,8],[608,10],[623,12],[650,6],[682,7]]
+var grade_samples := PackedFloat32Array()
+var built_heights := PackedFloat32Array()
+var jump_marks := []
 var surface := PackedByteArray()
 var deck := {}
 var sector := 0
@@ -84,32 +98,10 @@ func bake():
 		if g+1<GRADES.size() and s>=GRADES[g+1][0]: g+=1
 		var slope := lerpf(GRADES[maxi(0,g-1)][1],GRADES[g][1],smoothstep(0,8,s-GRADES[g][0]))
 		h -= slope*SAMPLE
-		var y := h
-		for j in JUMPS:
-			var d: float = s-j[0]
-			if d < -j[1] or d>j[3]+j[4]: continue
-			if d<0:
-				y += j[2]*pow(1+d/j[1],2)
-			elif d<j[3]:
-				var u: float = d/j[3]
-				y += lerpf(j[2],j[5],smoothstep(0,1,u))-j[6]*pow(sin(PI*u),2)
-			else:
-				y += j[5]*pow(maxf(0,1-(d-j[3])/j[4]),1.8)
-		for wave in WAVES:
-			var f: float = (s-wave[0])/wave[1]
-			if absf(f)<0.5: y+=wave[2]*pow(cos(PI*f),2)
-		# The boardwalk bridges a shallow gully.
-		y += 0.64*smoothstep(388,398,s)*(1-smoothstep(408,417,s))
-		profile.append(y)
-		var bank := -clampf((weave(s+1)+weave(s-1)-2*weave(s))*4,-0.29,0.29)
-		for bend in 3:
-			var turn := s-(140+bend*PERIOD)
-			bank += (-0.52 if bend!=1 else 0.52)*smoothstep(-9,9,minf(turn,ARC-turn))
-		banks.append(bank)
+		grade_samples.append(h)
 
 func shape(world):
 	bake()
-	surface.resize(world.N*world.N)
 	# Sample in the same grid and coordinate space used by the shovel.
 	for row in world.N:
 		var z: float = (row-world.HALF)*world.STEP
@@ -122,20 +114,41 @@ func shape(world):
 			if edge>15 or s < -9 or s>FINISH+15: continue
 			var a := maxf(0,s)/SAMPLE
 			var k := int(a)
-			var y := lerpf(profile[k],profile[k+1],a-k)
-			var bank := lerpf(banks[k],banks[k+1],a-k)
-			var width := 2.85+1.65*absf(bank)
-			# Curl up the outside wall of each berm. Keep the inside low.
-			var wall := u*signf(bank)
-			y += absf(bank)*(clampf(wall,-2.5,4.4)+0.095*pow(clampf(wall,-2.5,4.4),2))
-			var blend := (1-smoothstep(width+0.75,15,edge))*smoothstep(-9,-4,s)*(1-smoothstep(FINISH+9,FINISH+15,s))
+			var y := lerpf(grade_samples[k],grade_samples[k+1],a-k)
+			var blend := (1-smoothstep(5,15,edge))*smoothstep(-9,-4,s)*(1-smoothstep(FINISH+9,FINISH+15,s))
 			var i: int = row*world.N+col
 			world.heights[i] = lerpf(world.heights[i],y,blend)
-			if edge<=width and s>=-3 and s<FINISH+9:
-				surface[i] = 1
-				if s>=393 and s<=412 and edge<=2.65:
-					surface[i] = 2
-					deck[i] = Vector2(u,s-393)
+
+func place(world, s: float, index: int):
+	var recipe: Array = RECIPES[index]
+	var dir := heading(s)
+	var dimensions := Vector3(recipe[3],recipe[4],recipe[5])/100.0
+	var plan := Plan.new(world,line(s),atan2(-dir.x,-dir.z),recipe[1],recipe[2]/100.0,false,dimensions,0,recipe[6]/100.0,Plan.Pace.TRAIL)
+	assert(plan.valid and not plan.touches_wood)
+	plan.finish(world,recipe[7])
+	if plan.kind in [2,6,8,9,10]:
+		var crests := Vector2(0.36,0.64) if plan.kind==2 else (Vector2(0.32,0.53) if plan.kind==6 else Vector2(0.26,0.59))
+		jump_marks.append([s+(crests.x-0.5)*plan.size.z,s+(crests.y-0.5)*plan.size.z])
+
+func build(world):
+	for feature in FEATURES:
+		place(world,feature[0],feature[1])
+	for bend in 3:
+		for fraction in [0.25,0.75]:
+			place(world,140+bend*PERIOD+ARC*fraction,14 if bend==1 else 13)
+	# Slight overlaps connect the straights through the weave. Pack the
+	# links after excavating so they follow the bowls.
+	for row in 4:
+		var start := 20+row*PERIOD if row>0 else -3.0
+		var end := start+RUN if row>0 else 140.0
+		if row==3: end+=8
+		var count := ceili((end-start)/9)
+		for j in count:
+			place(world,lerpf(start+4,end-4,float(j)/(count-1)),15)
+	place(world,402.5,16)
+	built_heights = world.heights.duplicate()
+	surface = world.packed.duplicate()
+	deck = world.planks.duplicate()
 
 func update_station(pos: Vector3):
 	station = clampf(locate(pos).x,0,FINISH)
@@ -215,9 +228,9 @@ func decorate(world):
 					var tip: Vector3 = face+axis*(j*0.28-0.13*outside)
 					for h in [-1,1]:
 						beam(tip,tip+axis*0.29*outside+up*0.30*h,0.145,GOLD,0.07)
-	for j in JUMPS:
+	for j in jump_marks:
 		for i in [-1,1]:
-			for mark in [j[0],j[0]+j[3]]:
+			for mark in j:
 				var p: Vector3 = line(mark)+heading(mark).cross(up)*i*2.94
 				p.y = world.elevation(p)
 				beam(p-up*0.3,p+up*1.12,0.085,INK)

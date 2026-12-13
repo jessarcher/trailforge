@@ -1,7 +1,7 @@
 extends RefCounted
 
 const CAPACITY := [3,5,8,8,10]
-const DESIGN_COUNT := [5,8,24,24,24]
+const DESIGN_COUNT := [5,8,25,25,25]
 const MAP_STAGE := [0,2,3]
 const TRAIL_GAP := 16.0
 const REWARDS := ["","Full Alpine Clearing  •  Axe  •  5 scoops  •  8 designs",

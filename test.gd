@@ -7,9 +7,10 @@ func run():
 	var game = load("res://forest.tscn").instantiate()
 	game.career.path = ""
 	game.pause_menu.animate = false
-	root.add_child(game)
 	# Exercise defaults without changing the player's stored settings.
+	game.pause_menu.settings_path = "user://test-view-%d.cfg" % OS.get_process_id()
 	game.pause_menu.save_enabled = false
+	root.add_child(game)
 	game.controls.reset()
 	var start = game.elevation(Vector3.ZERO)
 	game.stroke(Vector3.ZERO,-1)
@@ -111,7 +112,9 @@ func run():
 	ok = ok and physics19 and forestry and fit and tracking
 	var lap := check_switchback(game)
 	print("Hidden Switchback map, full T7 lap, restart and save isolation: ",lap)
-	ok = ok and lap
+	var jumps := check_fast_jumps(game)
+	print("70 km/h takeoffs, landing zones and ride-outs: ",jumps)
+	ok = ok and lap and jumps
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -218,7 +221,7 @@ func check_overfill(game) -> bool:
 	if absf(game.spare_soil+plan.required-0.42)>0.0001: return false
 	var reserve: float = game.spare_soil
 	var next := Vector3(-4,0,3)
-	game.plan = game.JumpPlan.new(game,next,0,1,0.45)
+	game.plan = game.JumpPlan.new(game,next,0,1,0.45,false,Vector3.ONE,0,1,game.JumpPlan.Pace.COMPACT)
 	for i in 8:
 		if not game.smooth_jump(next): return false
 	return game.spare_soil<reserve
@@ -324,8 +327,25 @@ func check_extras(game) -> bool:
 	secret.pressed.emit()
 	menu.answer.text_submitted.emit("wrong")
 	if menu.god_mode or not menu.puzzle.visible: return false
-	menu.close_puzzle()
-	menu.set_god_mode(true)
+	if menu.god_toggle.visible: return false
+	var solution := ""
+	for marker in [7,18,1,16,5,19,18,20,1,19,20,25]:
+		solution += String.chr(96+marker)
+	menu.save_enabled = true
+	menu.answer.text_submitted.emit(solution)
+	menu.save_enabled = false
+	if secret.visible or not menu.god_toggle.visible or not menu.god_toggle.button_pressed: return false
+	# A fresh menu loads the unlock, but never enables it automatically.
+	var restored = load("res://pause_menu.gd").new()
+	restored.settings_path = menu.settings_path
+	restored.save_enabled = false
+	game.add_child(restored)
+	restored.setup(game.eye,game.shovel)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(menu.settings_path))
+	if restored.secret_button.visible or not restored.god_toggle.visible or restored.god_mode: return false
+	restored.god_toggle.button_pressed = true
+	if not restored.god_mode or restored.puzzle.visible: return false
+	restored.free()
 	menu.resume()
 	game.heights = game.original.duplicate()
 	game.packed.fill(0)
@@ -352,9 +372,11 @@ func check_extras(game) -> bool:
 		if game.stroke(point,1) or not game.smooth_jump(point): return false
 		game.clear_design()
 	menu.open()
-	secret.mouse_exited.emit()
-	if secret.modulate.a!=1: return false
-	secret.pressed.emit()
+	menu.god_toggle.button_pressed = false
+	if not menu.god_toggle.visible or menu.god_mode: return false
+	menu.god_toggle.button_pressed = true
+	if not menu.god_mode or menu.puzzle.visible: return false
+	menu.god_toggle.button_pressed = false
 	menu.resume()
 	if menu.god_mode or game.pile.visible or game.stroke(point,1): return false
 	for i in game.scoop_limit:
@@ -399,7 +421,7 @@ func check_new_features(game) -> bool:
 			var point := Vector3(0.2*j,0,3)
 			var before: PackedFloat32Array = game.heights.duplicate()
 			var mask: PackedByteArray = game.packed.duplicate()
-			var design = game.JumpPlan.new(game,point,0.35*j,pair[j],1.15)
+			var design = game.JumpPlan.new(game,point,0.35*j,pair[j],1.15,false,Vector3.ONE,0,1,game.JumpPlan.Pace.COMPACT)
 			game.plan = design
 			game.stroke(point,1)
 			for pass_index in 8:
@@ -844,6 +866,9 @@ func check_forestry(game) -> bool:
 	game.eye.rotation = Vector3(-0.36,0,0)
 	game.begin_design(p)
 	key(game,KEY_2)
+	# A compact wooden kicker fits the four logs from one tree.
+	game.drone.pace.select(game.JumpPlan.Pace.COMPACT)
+	game.drone.pace.item_selected.emit(game.drone.pace.selected)
 	game.drone.wood.button_pressed = true
 	if game.plan.log_cost()!=4 or game.drone.place.disabled: return false
 	game.size_slider.value = 240
@@ -978,7 +1003,7 @@ func check_career(game) -> bool:
 	game.begin_design(Vector3.ZERO)
 	key(game,KEY_8)
 	key(game,KEY_9)
-	if game.drone.more.visible or game.plan.kind!=0 or game.drone.wood.visible: return false
+	if game.drone.more.visible or game.plan.kind!=0 or game.drone.wood.visible or game.drone.examples.visible: return false
 	if not game.drone.choices[5].disabled or game.drone.choices[4].disabled: return false
 	game.clear_design()
 	game.switch_map(1)
@@ -1089,6 +1114,18 @@ func check_switchback(game) -> bool:
 	key(game,KEY_R)
 	if bike.speed!=0 or absf(game.course.locate(bike.position).x)>0.1: return false
 	game.stop_ride()
+	if game.course.jump_marks.size()!=8: return false
+	game.begin_design(game.course.line(46))
+	if not game.drone.examples.visible: return false
+	for i in game.course.RECIPES.size():
+		var recipe: Array = game.course.RECIPES[i]
+		game.drone.examples.item_selected.emit(i+1)
+		if game.plan.kind!=recipe[1] or game.drone.wood.button_pressed!=recipe[7]: return false
+		if game.drone.pace.selected!=game.JumpPlan.Pace.TRAIL: return false
+		if not is_equal_approx(game.plan.scale_factor,recipe[2]/100.0): return false
+		if not game.drone.dimensions().is_equal_approx(Vector3(recipe[3],recipe[4],recipe[5])/100): return false
+		if i==0 and not is_equal_approx(game.plan.size.z,16.5): return false
+	game.clear_design()
 	var spot: Vector3 = game.course.line(25)
 	var ground: float = game.elevation(spot)
 	if not game.stroke(spot,-1): return false
@@ -1129,3 +1166,37 @@ func ride_switchback(game) -> bool:
 		if bike.on_ground and airtime>0.5: landings+=1
 		airtime = bike.air_time
 	return false
+
+
+# Use the real bike, terrain, suspension and contact detection. Test the
+# first sustained flight instead of counting a bounce on the run-out.
+func check_fast_jumps(game) -> bool:
+	var bike = game.bike
+	for map in [0,1,2]:
+		if map!=game.map_id: game.switch_map(map)
+		game.reset_map()
+		game.timber.bins.clear() # Test a cleared run-in.
+		game.start_ride(0,game.pause_menu.bike_colours())
+		for kind in [2,6,8,9,10,15,16,17]:
+			for factor in ([0.45,1.0,2.0] if kind==2 and map==0 else [1.0]):
+				game.heights = game.original.duplicate()
+				game.packed.fill(0)
+				var design = game.JumpPlan.new(game,Vector3.ZERO,0,kind,factor)
+				design.finish(game)
+				bike.position = design.trail_point(0,0)+Vector3.BACK*3
+				bike.yaw = 0
+				bike.reset_motion(game)
+				bike.speed = 70.0/3.6
+				bike.lift = bike.speed*tan(bike.pitch)
+				var touchdown := -1.0
+				for frame in 240:
+					var air: float = bike.air_time
+					bike.advance(game,1.0/60,0.2,0,false)
+					if bike.crashed: return false
+					if touchdown<0 and bike.on_ground and air>0.18:
+						touchdown = design.trail_coords(bike.position-design.center).y
+					if -bike.position.z>design.size.z*0.5+6: break
+				if touchdown<0.59 or touchdown>1 or bike.speed<12 or -bike.position.z<design.size.z*0.5+6:
+					print("Failed landing on map ",map," / ",game.JumpPlan.NAMES[kind]," at ",touchdown)
+					return false
+	return true

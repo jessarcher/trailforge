@@ -33,11 +33,13 @@ The bar at the top of the **Full** HUD shows your next goal. Use **Esc → Setti
 | --- | --- | --- |
 | Start | 48 × 48 m Alpine Clearing, roller, kicker, tabletop and both berms | 3 scoops |
 | Finish 5 designs, then pedal a short distance | Full Alpine Clearing, axe, timber and all 8 main designs | 5 scoops |
-| Build and ride 25 features in total | Gumtree Ridge and all 16 extra designs under **More** | 8 scoops |
+| Build and ride 25 features in total | Gumtree Ridge and all 17 extra designs under **More** | 8 scoops |
 | Build and ride 100 features in total | Gravity Run and the final trail challenge | 8 scoops |
 | Build a new trail on each of the three maps | Sandbox, twice as fast digging and depositing, one-hit tree chopping | 10 scoops |
 
 Finish dirt features by smoothing the outline, or place a timber build. Ride over each finished feature to count it once. The first five can count toward 25. For the final challenge, build three new features per map with the centre of one within 16 m of both others. You can visit the maps in any order.
+
+After you solve the hidden trail puzzle once, a **God Mode** switch stays in the pause menu on that device. Each session starts with the switch off. Earlier builds didn't save the unlock, so enter the code once more after updating.
 
 God Mode temporarily opens every map, design, tool and Sandbox perk. It also gives unlimited logs and dirt, and one deposit fills an outline. Your edits stay on the map. Career credit pauses until you turn God Mode off. If your current map is still locked, you return to Alpine Clearing.
 
@@ -62,14 +64,9 @@ With God Mode active, open **Esc → Choose map → Switchback**. This starts yo
 
 The marked line is about 700 m long with a 46 m drop. Pedal to 36 km/h before the first gate, then coast over the tables. Aim for 35–45 km/h in the three banked switchbacks. Use short bursts of pedalling through the weave, timber section and final rollers. You can clear the line without hopping. Yellow posts mark takeoffs, white posts mark landings. Brake at the finish.
 
-To reproduce a similar feel on Alpine Clearing, try these settings with a medium Siskiu T7 at about 40 km/h. Leave width, crest and lip at their defaults.
+Every jump, bank, roller, bowl and connector is a build-menu design. The map provides the underlying hillside and signs. In God Mode, press **B** on any map and open **Switchback builds** to copy the exact slider settings and material. Move or rotate the outline as usual. The slope, nearby builds and approach speed still affect the ride.
 
-| Feature | Scale | Length | Height | Result |
-| --- | ---: | ---: | ---: | --- |
-| Tabletop | 300% | 142% | 58% | 19.2 m long, 1.3 m high |
-| Berm | 300% | 200% | 70% | 19.2 m centreline radius |
-
-The course uses custom profiles sampled into the regular terrain grid. Its three 21 m radius turns and extended landings give the tyres room to stay on line. On a uniform 7.2% packed slope at 40 km/h, the test bike overshot the default tabletop and ran wide on the stock berm. The longer, lower settings above kept the landing and the turn on the feature. Leave some straight ground between a landing and the next corner so both tyres can settle.
+The line uses the **Trail** setting. Skyline is a 100% tabletop at twice the standard width. Each 180° bend uses two quarter-circle berms, each set to 410% scale, 65% width, 40% height and 160% length. Leave enough straight trail after each landing for both tyres to settle before the next turn.
 
 </details>
 
@@ -77,7 +74,7 @@ The course uses custom profiles sampled into the regular terrain grid. Its three
 
 1. On foot, press **2** for the axe. Aim at a trunk and hold **left mouse** for three chops. The tree falls away from you and adds four logs to your inventory. The distant trees beyond the boundary are scenery.
 2. Press **I** to check your logs and shovel load. Press **I** or **Esc** to close.
-3. Press **1** for the shovel and **B** for the drone. Pick a design and toggle **Wood**. The panel shows how many logs you have and how many the design needs. At standard size, a kicker costs four logs and a tabletop costs six. Bomb holes require digging.
+3. Press **1** for the shovel and **B** for the drone. Pick a design and toggle **Wood**. The panel shows how many logs you have and how many the design needs. A compact kicker at 100% scale costs four logs. Faster lines need more timber. Bomb holes require digging.
 4. Press **Enter** to build the rideable timber surface immediately. **Z** undoes the build and refunds the logs. Keep other outlines clear of timber and standing trunks.
 
 ![Timber kicker built on Gumtree Ridge](docs/timber.png)
@@ -130,18 +127,25 @@ Press **B** to open the drone over bare ground, or hold **E** for half a second 
 | 6 | Landing with a steep back and a long downslope |
 | 7 | Step-up with a lower lip and raised landing |
 | 8 | Bomb hole that cuts into the ground and returns spare soil |
-| 9 | **More** opens 16 additional dirt designs. Press **Esc** to return to the current outline. |
+| 9 | **More** opens 17 additional designs. Press **Esc** to return to the current outline. |
 
-**More** includes four groups of features.
+**More** includes five groups of features.
 
 - **Jumps & drops** includes double, triple, step-down and drop.
 - **Pump track** includes pump straight, rhythm line, whoops and camelback.
 - **Directional** includes left and right hips and shark fins.
 - **Dirt park** includes spine, dirt quarter, volcano and halfpipe.
+- **Connectors** includes Trail straight. Use dirt to link features or wood for a boardwalk.
+
+### Match the jump to your approach
+
+Select a jump and choose a pace at the top of the drone view. **Fast** is the default for new jumps. It targets about **70 km/h** with no hop. **Trail** suits about **45 km/h**. Pick **Compact** for short, slower lines. These settings change the shape you build. The bike keeps its speed and follows the same physics on every line.
+
+Try a tabletop with the sliders at 100%. Enter straight, coast off the lip and watch where your tyres touch down. If you're landing long, increase **Length**. If you're coming up short, shorten it a little. Kickers, drops and shark fins need a separate landing or a clear runout. Previously built trails keep their original shape.
 
 Jump takeoffs rise all the way to the lip, with a wider riding line and straight-cut sides. Rollers and pump lines keep rounded crests. The gravel flecks are embedded in the surface and won't disturb your wheels.
 
-Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and turn it up for a later, steeper rise without moving the crest. The preview and dirt estimate update together. **Reset shape** restores the default dimensions and lip. Berm, landing and bomb hole designs hide the slider.
+Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and turn it up for a later, steeper rise without moving the crest. The preview and dirt estimate update together. **Reset shape** restores Fast, the default dimensions and lip. Berm, landing, trail straight and bomb hole designs hide the lip slider.
 
 1. Fly with **WASD**. Hold **Space** to climb, **Ctrl** to descend or **Shift** for speed. **Right drag** to look around and scroll to fly along the viewing direction. **F** frames your design and **Home** returns the camera to your builder. Moving the camera leaves the outline in place.
 2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.

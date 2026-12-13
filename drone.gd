@@ -1,6 +1,9 @@
 extends CanvasLayer
 
 const Plan = preload("res://jump_plan.gd")
+const Course = preload("res://flow_line.gd")
+var pace := OptionButton.new()
+var examples := OptionButton.new()
 var camera := Camera3D.new()
 var more := PanelContainer.new()
 var browse := Button.new()
@@ -63,6 +66,29 @@ func setup(world):
 	browse.focus_mode = Control.FOCUS_NONE
 	browse.pressed.connect(toggle_more)
 	stack.add_child(browse)
+	pace.position = Vector2(716,16)
+	pace.custom_minimum_size = Vector2(270,38)
+	pace.focus_mode = Control.FOCUS_NONE
+	for option in ["Fast   •   ~70 km/h","Trail   •   ~45 km/h","Compact   •   low speed"]:
+		pace.add_item(option)
+	pace.item_selected.connect(game.resize_preview)
+	add_child(pace)
+	examples.position = Vector2(338,16)
+	examples.custom_minimum_size = Vector2(300,38)
+	examples.focus_mode = Control.FOCUS_NONE
+	examples.add_item("Switchback builds…")
+	for recipe in Course.RECIPES:
+		examples.add_item("%s   /   %s" % [recipe[0],Plan.NAMES[recipe[1]]])
+	examples.item_selected.connect(use_example)
+	add_child(examples)
+	for picker in [pace,examples]:
+		for state in ["normal","hover","pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color("102923f5") if state=="normal" else Color("20534b")
+			style.set_corner_radius_all(8)
+			style.content_margin_left = 12
+			picker.add_theme_stylebox_override(state,style)
+		picker.add_theme_color_override("font_color",Color("ffda91"))
 	setup_more()
 	for i in 6:
 		var label := Label.new()
@@ -136,12 +162,25 @@ func setup(world):
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_theme_font_size_override("font_size",16)
 
+func use_example(index: int):
+	examples.select(0)
+	if index<=0 or not game.pause_menu.god_mode: return
+	var recipe: Array = Course.RECIPES[index-1]
+	for i in 4: knobs[i].set_value_no_signal(recipe[i+2])
+	knobs[4].set_value_no_signal(0)
+	knobs[5].set_value_no_signal(recipe[6])
+	pace.select(Plan.Pace.TRAIL)
+	wood.set_pressed_no_signal(recipe[7])
+	game.merge_button.set_pressed_no_signal(false)
+	select_design(recipe[1])
+	frame_design()
+
 func setup_more():
 	add_child(more)
 	more.position = Vector2(330,16)
 	card(more)
 	var sections := VBoxContainer.new()
-	sections.add_theme_constant_override("separation",9)
+	sections.add_theme_constant_override("separation",4)
 	more.add_child(sections)
 	for group in Plan.GROUPS.size():
 		var heading := Label.new()
@@ -153,10 +192,11 @@ func setup_more():
 		sections.add_child(grid)
 		for j in 4:
 			var i := Plan.BASIC_COUNT+4*group+j
+			if i>=Plan.NAMES.size(): break
 			var b := Button.new()
 			b.text = Plan.NAMES[i]
 			b.focus_mode = Control.FOCUS_NONE
-			b.custom_minimum_size = Vector2(172,36)
+			b.custom_minimum_size = Vector2(172,33)
 			b.toggle_mode = true
 			b.pressed.connect(select_design.bind(i))
 			choices.append(b)
@@ -179,6 +219,7 @@ func toggle_more():
 
 func adjust(item: String):
 	if item=="Reset shape":
+		pace.select(Plan.Pace.FAST)
 		for i in knobs.size(): knobs[i].set_value_no_signal(0 if i==4 else 100)
 	else:
 		game.heading += deg_to_rad((15 if step_size()>0 else 5)*(1 if item.begins_with("↶") else -1))
@@ -199,6 +240,7 @@ func refresh(plan: Plan):
 		game.alerts.hide()
 		game.hints.hide()
 		game.hud.hide()
+	examples.visible = game.pause_menu.god_mode
 	browse.disabled = game.level()<2
 	for i in choices.size():
 		choices[i].disabled = i>=game.career.DESIGN_COUNT[game.level()]
@@ -208,7 +250,9 @@ func refresh(plan: Plan):
 	var labels := ["Scale","Width","Depth" if plan.kind==Plan.HOLE else "Height","Length","Crest position" if plan.kind!=Plan.HOLE else "Dip position","Lip steepness"]
 	browse.text = "9    More…   /   "+Plan.NAMES[plan.kind] if plan.kind>=Plan.BASIC_COUNT else "9    More…"
 	if browse.disabled: browse.text = "More   •   Ride 25 builds to unlock"
-	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE]
+	pace.visible = plan.kind in Plan.TRAIL_RUNS
+	knobs[3].tooltip_text = "Going long? Add length to soften the takeoff and stretch the landing." if plan.kind in Plan.TRAIL_RUNS else ""
+	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE,Plan.TRAIL]
 	captions[5].visible = knobs[5].visible
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
@@ -290,6 +334,8 @@ func pointer(event):
 		if not event.pressed:
 			if event.button_index==dragging: release_pointer()
 			return
+		if pace.visible and pace.get_global_rect().has_point(event.position): return
+		if examples.visible and examples.get_global_rect().has_point(event.position): return
 		if dragging!=0 or panel.get_global_rect().has_point(event.position): return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
