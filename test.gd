@@ -6,6 +6,9 @@ func _initialize():
 func run():
 	var game = load("res://forest.tscn").instantiate()
 	root.add_child(game)
+	# Exercise defaults without changing the player's stored settings.
+	game.pause_menu.save_enabled = false
+	game.controls.reset()
 	var start = game.elevation(Vector3.ZERO)
 	game.stroke(Vector3.ZERO,-1)
 	var ok = game.elevation(Vector3.ZERO)<start and game.scoops.size()==1 and game.pile.visible
@@ -47,7 +50,7 @@ func run():
 	print("Three scoops, overflow, undo and deposit: ",ok)
 	for kind in 3:
 		var required := 0.0
-		for tier in 3:
+		for tier in [0.45,1.0,1.37,3.0]:
 			var result = check_design(game,kind,tier)
 			var design = game.JumpPlan.new(game,Vector3.ZERO,0,kind,tier)
 			print("Jump ",kind," size ",tier," (",snappedf(design.required,0.01)," m³): ",result)
@@ -64,7 +67,7 @@ func key(game, code):
 	event.pressed = true
 	game._input(event)
 
-func check_design(game, kind: int, tier: int) -> bool:
+func check_design(game, kind: int, tier: float) -> bool:
 	game.clear_design()
 	game.wait_release = false
 	game.heights = game.original.duplicate()
@@ -80,14 +83,17 @@ func check_design(game, kind: int, tier: int) -> bool:
 	game.design_action(point,0.3)
 	if not game.choosing: return false
 	key(game,KEY_1+kind)
-	for i in 3: key(game,KEY_S)
-	for i in tier: key(game,KEY_W)
+	game.size_slider.value = tier*100
 	key(game,KEY_D)
 	key(game,KEY_ENTER)
 	var plan = game.plan
-	if game.choosing or plan.kind!=kind or plan.tier!=tier or game.wire.get_surface_count()!=1: return false
-	if game.smooth_jump(point): return false
-	for j in 160:
+	if game.choosing or plan.kind!=kind or not is_equal_approx(plan.scale_factor,tier) or game.wire.get_surface_count()!=1: return false
+	if plan.remaining(game.heights)>0.00001 and game.smooth_jump(point): return false
+	# Simulate a pre-existing stockpile for large designs, then use normal scoops.
+	var stock := maxf(0.0,plan.remaining(game.heights)-0.35)
+	for i in plan.cells:
+		game.heights[i] += stock/(plan.area*plan.cells.size())
+	for j in 6:
 		if plan.remaining(game.heights)<=0.00001: break
 		game.stroke(supply+Vector3(0,0,j%8),-1)
 		game.stroke(point,1)
@@ -100,7 +106,7 @@ func check_design(game, kind: int, tier: int) -> bool:
 	var change := 0.0
 	for i in game.heights.size():
 		change += game.heights[i]-game.original[i]
-	if absf(change)>0.001: return false
+	if absf(change*plan.area-stock)>0.001: return false
 	key(game,KEY_Z)
 	if game.passes!=7 or game.plan!=plan: return false
 	key(game,KEY_X)
@@ -133,6 +139,38 @@ func check_controls(game) -> bool:
 	menu.slider.value = 92
 	ok = ok and menu.settings.visible and game.eye.fov==92
 	menu.slider.value = previous
+	menu.open_controls()
+	var c = menu.controls
+	ok = ok and c.visible
+	c.toggles["Crouch"].button_pressed = true
+	c.toggles["Sprint"].button_pressed = true
+	c.begin("Sprint")
+	var event := InputEventKey.new()
+	event.keycode = KEY_R
+	event.pressed = true
+	menu._input(event)
+	ok = ok and c.keys["Sprint"]==KEY_R and c.listening==""
+	c.handle_toggle(event)
+	ok = ok and c.active("Sprint")
+	c.handle_toggle(event)
+	ok = ok and not c.active("Sprint")
+	event.keycode = KEY_C
+	c.handle_toggle(event)
+	ok = ok and c.active("Crouch")
+	c.begin("Dig")
+	event.keycode = KEY_SPACE
+	menu._input(event)
+	ok = ok and c.keys["Jump"]==-MOUSE_BUTTON_LEFT and c.keys["Dig"]==KEY_SPACE
+	var stored := ConfigFile.new()
+	c.store(stored)
+	var restored = load("res://controls.gd").new()
+	restored.setup(stored,menu.close_controls)
+	ok = ok and restored.keys==c.keys and restored.toggles["Sprint"].button_pressed and restored.toggles["Crouch"].button_pressed
+	restored.free()
+	c.reset()
+	menu.close_controls()
+	ok = ok and menu.settings.visible and c.keys==c.DEFAULTS
+	ok = ok and game.sound.samples[-1].data!=game.sound.samples[1].data
 	menu.back()
 	menu.resume_button.pressed.emit()
 	return ok and not paused and not menu.visible and game.can_process()

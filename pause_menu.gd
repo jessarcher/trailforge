@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 const SETTINGS = "user://view.cfg"
+var save_enabled := true
+var controls := preload("res://controls.gd").new()
 var main := VBoxContainer.new()
 var settings := VBoxContainer.new()
 var slider := HSlider.new()
@@ -55,6 +57,10 @@ func setup(eye: Camera3D, shovel: Node3D):
 	slider.value = config.get_value("view","fov",75)
 	set_fov(slider.value)
 	button(settings,"Reset to 75°",func(): slider.value = 75)
+	panel.add_child(controls)
+	controls.setup(config,close_controls)
+	controls.hide()
+	button(settings,"Controls",open_controls)
 	button(settings,"Back",back)
 	settings.hide()
 	hide()
@@ -80,10 +86,26 @@ func open_settings():
 	settings.show()
 	slider.grab_focus()
 
-func back():
+func open_controls():
+	settings.hide()
+	controls.show()
+	controls.buttons["Forward"].grab_focus()
+
+func close_controls():
+	save_settings()
+	controls.hide()
+	settings.show()
+	slider.grab_focus()
+
+func save_settings():
+	if not save_enabled: return
 	var config := ConfigFile.new()
 	config.set_value("view","fov",slider.value)
+	controls.store(config)
 	config.save(SETTINGS)
+
+func back():
+	save_settings()
 	settings.hide()
 	main.show()
 	resume_button.grab_focus()
@@ -100,9 +122,15 @@ func resume():
 	get_tree().paused = false
 
 func _input(event):
+	if controls.listening!="":
+		get_viewport().set_input_as_handled()
+		controls.bind_event(event)
+		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if settings.visible:
+		if controls.visible:
+			close_controls()
+		elif settings.visible:
 			back()
 		else:
 			resume()

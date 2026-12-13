@@ -1,7 +1,8 @@
 extends Node3D
 
-const N = 129
-const STEP = 0.25
+const HALF = 128
+const N = 2*HALF+1
+const STEP = 0.125
 var heights := PackedFloat32Array()
 var original := PackedFloat32Array()
 var faces := PackedInt32Array()
@@ -16,7 +17,9 @@ var feet := 0.0
 var vertical_speed := 0.0
 var grounded := true
 var view_height := 1.65
-var tier := 0
+var size_slider := HSlider.new()
+var controls := pause_menu.controls
+var sound := preload("res://soil_audio.gd").new()
 const SCOOP_LIMIT = 3
 var scoops: Array[float] = []
 var pile := MeshInstance3D.new()
@@ -40,7 +43,7 @@ func _ready():
 	seed(91)
 	for z in N:
 		for x in N:
-			heights.append((z-64)*0.018 + 0.18*sin(x*0.11)*cos(z*0.09))
+			heights.append((z-HALF)*STEP*0.072 + 0.18*sin(x*0.055)*cos(z*0.045))
 			if x<N-1 and z<N-1:
 				var i := z*N+x
 				faces.append_array([i,i+1,i+N,i+1,i+N+1,i+N])
@@ -98,6 +101,7 @@ func _ready():
 	hud.position = Vector2(24,20)
 	hud.add_theme_constant_override("outline_size",6)
 	hud.add_theme_font_size_override("font_size",18)
+	add_child(sound)
 	setup_guide()
 	add_child(pause_menu)
 	pause_menu.setup(eye,shovel)
@@ -120,20 +124,22 @@ func cylinder(parent, pos, bottom, top, height, color):
 	parent.add_child(obj)
 	return obj
 
-func rebuild():
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	for z in N:
-		for x in N:
-			var i := z*N+x
-			vertices.append(Vector3((x-64)*STEP,heights[i],(z-64)*STEP))
-			var dx := heights[maxi(i-1,z*N)]-heights[mini(i+1,z*N+N-1)]
-			var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
-			normals.append(Vector3(dx,2*STEP,dz).normalized())
-			var exposed := absf(heights[i]-original[i])>0.005
-			var tint := Color("ac7045") if exposed else Color("869c54")
-			colors.append(tint.darkened(0.06+0.055*sin(i*35.3)))
+var vertices := PackedVector3Array()
+var normals := PackedVector3Array()
+var colors := PackedColorArray()
+
+func rebuild(changes = null):
+	if changes==null:
+		vertices.resize(N*N)
+		normals.resize(N*N)
+		colors.resize(N*N)
+		for i in N*N:
+			update_vertex(i)
+	else:
+		for i in changes:
+			update_vertex(i)
+			for offset in [-1,1,-N,N]:
+				update_vertex(i+offset)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -144,9 +150,21 @@ func rebuild():
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	ground.mesh = mesh
 
+func update_vertex(i: int):
+	var x := i%N
+	@warning_ignore("integer_division")
+	var z := i/N
+	vertices[i] = Vector3((x-HALF)*STEP,heights[i],(z-HALF)*STEP)
+	var dx := heights[maxi(i-1,z*N)]-heights[mini(i+1,z*N+N-1)]
+	var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
+	normals[i] = Vector3(dx,2*STEP,dz).normalized()
+	var exposed := absf(heights[i]-original[i])>0.005
+	var tint := Color("ac7045") if exposed else Color("869c54")
+	colors[i] = tint.darkened(0.06+0.025*sin(i*35.3))
+
 func elevation(p: Vector3, field: PackedFloat32Array = heights) -> float:
-	var x := clampf(p.x/STEP+64,0,127.999)
-	var z := clampf(p.z/STEP+64,0,127.999)
+	var x := clampf(p.x/STEP+HALF,0,N-1.001)
+	var z := clampf(p.z/STEP+HALF,0,N-1.001)
 	var i := int(z)*N+int(x)
 	var a := x-int(x)
 	var b := z-int(z)
@@ -165,9 +183,9 @@ func stroke(p: Vector3, mode: int) -> bool:
 		return false
 	var points := {}
 	var total := 0.0
-	for z in range(1,N-1):
-		for x in range(1,N-1):
-			var d := Vector2((x-64)*STEP-p.x,(z-64)*STEP-p.z).length()/radius
+	for z in range(maxi(1,HALF+floori((p.z-radius)/STEP)),mini(N-1,HALF+ceili((p.z+radius)/STEP)+1)):
+		for x in range(maxi(1,HALF+floori((p.x-radius)/STEP)),mini(N-1,HALF+ceili((p.x+radius)/STEP)+1)):
+			var d := Vector2((x-HALF)*STEP-p.x,(z-HALF)*STEP-p.z).length()/radius
 			if d<1:
 				var weight := (1-d*d)**2
 				points[z*N+x] = weight
@@ -205,7 +223,8 @@ func stroke(p: Vector3, mode: int) -> bool:
 		else:
 			heights[i] += mode*volume*points[i]/(total*STEP*STEP)
 	update_pile()
-	rebuild()
+	rebuild(points)
+	if mode!=0: sound.play_stroke(mode)
 	return true
 
 func _input(event):
@@ -213,7 +232,7 @@ func _input(event):
 		if event is InputEventKey or event is InputEventMouseButton:
 			menu_input(event)
 		return
-	if event is InputEventKey and event.pressed and event.keycode==KEY_X and plan:
+	if controls.pressed(event,"Cancel plan") and plan:
 		clear_design()
 		wait_release = true
 		return
@@ -223,21 +242,21 @@ func _input(event):
 		wait_release = true
 		pause_menu.open()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE and grounded:
+	controls.handle_toggle(event)
+	if controls.pressed(event,"Jump") and grounded:
 		vertical_speed = 6.2
 		grounded = false
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		eye.rotation.y -= event.relative.x*0.0025
 		eye.rotation.x = clampf(eye.rotation.x-event.relative.y*0.0025,-1.52,1.4)
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_WHEEL_UP:
-			radius = minf(2,radius+0.125)
-		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-			radius = maxf(0.25,radius-0.125)
-		elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			cooldown = 0.25
-	if event is InputEventKey and event.pressed and event.keycode==KEY_Z and history:
+	if controls.pressed(event,"Larger brush"):
+		radius = minf(2,radius+0.125)
+	elif controls.pressed(event,"Smaller brush"):
+		radius = maxf(0.25,radius-0.125)
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		cooldown = 0.25
+	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
 		heights = last[0]
 		scoops = last[1]
@@ -251,7 +270,7 @@ func _input(event):
 		rebuild()
 
 func _process(dt):
-	if not Input.is_key_pressed(KEY_E):
+	if not controls.held("Design"):
 		wait_release = false
 		hold = 0
 	if choosing:
@@ -261,11 +280,14 @@ func _process(dt):
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		hud.text = "Click to resume"
 		return
-	move_player(dt,Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C))
+	move_player(dt,controls.active("Crouch"))
 	cooldown = maxf(0,cooldown-dt)
 	shovel.rotation.x = 1.16+0.45*sin(PI*cooldown/0.25)
 	marker.clear_surfaces()
-	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m\nWASD  Walk     Space  Jump     Ctrl / C  Crouch     Esc  Pause\nLeft  Dig     Right  Deposit     Hold E  Designs     F  Smooth     Wheel  Size     Z  Undo" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius]
+	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
+	hud.text = "TRAILFORGE    /    Shovel %d/%d%s    /    Radius %.2f m    /    %s" % [scoops.size(),SCOOP_LIMIT,"  FULL" if scoops.size()==SCOOP_LIMIT else "",radius,stance]
+	hud.text += "\n%s  Jump     %s  Crouch     %s  Sprint     Esc  Pause" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint")]
+	hud.text += "\n%s  Dig     %s  Deposit     Hold %s  Designs     %s  Smooth     %s  Undo" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Smooth"),controls.label("Undo")]
 	var hit := false
 	for step in range(1,121):
 		var p := eye.position-eye.basis.z*step*0.05
@@ -280,11 +302,11 @@ func _process(dt):
 			marker.surface_add_vertex(v)
 		marker.surface_end()
 		hit = true
-		if Input.is_key_pressed(KEY_E):
+		if controls.held("Design"):
 			design_action(p,dt)
 		elif cooldown<=0:
-			var mode := int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))-int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
-			if (mode or Input.is_key_pressed(KEY_F)) and stroke(p,mode):
+			var mode := int(controls.held("Deposit"))-int(controls.held("Dig"))
+			if (mode or controls.held("Smooth")) and stroke(p,mode):
 				cooldown = 0.25
 		break
 	if not hit:
@@ -300,8 +322,8 @@ func setup_guide():
 	outline.material_override = ink_guide
 	add_child(outline)
 	add_child(guide)
-	guide.position = Vector2(190,570)
-	guide.size = Vector2(900,128)
+	guide.position = Vector2(190,540)
+	guide.size = Vector2(900,160)
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	guide.add_theme_font_size_override("font_size",20)
@@ -310,36 +332,54 @@ func setup_guide():
 	card.set_corner_radius_all(12)
 	guide.add_theme_stylebox_override("normal",card)
 	guide.hide()
+	add_child(size_slider)
+	size_slider.position = Vector2(370,652)
+	size_slider.size = Vector2(540,32)
+	size_slider.min_value = 45
+	size_slider.max_value = 300
+	size_slider.step = 1
+	size_slider.value = 100
+	size_slider.scrollable = false
+	size_slider.focus_mode = Control.FOCUS_NONE
+	size_slider.value_changed.connect(resize_preview)
+	size_slider.hide()
+
+func resize_preview(_value):
+	if choosing and plan:
+		preview(plan.kind,heading)
 
 func preview(choice: int, angle: float):
-	plan = JumpPlan.new(self,anchor,angle,choice,tier)
+	plan = JumpPlan.new(self,anchor,angle,choice,size_slider.value/100.0)
 	plan.draw(self,wire)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
 	show_guide()
 
 func show_guide():
 	guide.show()
+	size_slider.visible = choosing
 	if choosing:
 		var title := ""
 		for i in JumpPlan.NAMES.size():
 			var item := "%d  %s" % [i+1,JumpPlan.NAMES[i]]
 			title += ("[ "+item+" ]" if i==plan.kind else item)+"      "
-		guide.text = JumpPlan.TIERS[tier]+"     /     "+title+"\n"
+		guide.text = str(int(size_slider.value))+"%"+"     /     "+title+"\n"
 		guide.text += ("%.2f m high   •   %.2f m long   •   %.2f m³ more dirt" % [plan.size.y,plan.size.z,maxf(0,plan.remaining(heights))]) if plan.valid else "Too near the edge. Rotate or choose a smaller design."
-		guide.text += "\nWheel  Browse     W / S  Size     A / D  Rotate     Enter  Select     Esc  Cancel"
+		guide.text += "\nWheel  Browse     W / S  Size     A / D  Rotate     Enter  Select     Esc  Cancel\n\n"
 	elif plan:
 		var missing := plan.remaining(heights)
 		var ready := missing<=0.00001
 		var percent := 100 if ready else clampi(floori(100*(1-missing/plan.required)),0,99)
 		ink_guide.albedo_color = Color("8df5ac" if ready else "ffce72")
-		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [JumpPlan.TIERS[plan.tier]+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
-		guide.text += "Aim inside the outline and hold E to smooth" if ready else "Add %.2f m³ inside the outline with right-click" % (ceilf(missing*100)/100)
-		guide.text += "\nX  Cancel design"
+		guide.text = "%s      Dirt  %d%%      Smoothed  %d%%\n" % [str(roundi(plan.scale_factor*100))+"%"+" "+JumpPlan.NAMES[plan.kind],percent,floori(100.0*passes/JumpPlan.PASSES)]
+		guide.text += "Aim inside the outline and hold %s to smooth" % controls.label("Design") if ready else "Add %.2f m³ inside the outline with %s" % [ceilf(missing*100)/100,controls.label("Deposit")]
+		guide.text += "\n%s  Cancel design" % controls.label("Cancel plan")
 	else:
 		guide.visible = notice_time>0
 		guide.text = notice
 
 func clear_design():
+	if choosing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	size_slider.hide()
 	plan = null
 	choosing = false
 	passes = 0
@@ -353,24 +393,27 @@ func menu_input(event):
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: delta = -1
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: delta = 1
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_W,KEY_S]):
 		match event.keycode:
 			KEY_ESCAPE, KEY_X:
 				clear_design()
 				return
 			KEY_W, KEY_S:
-				tier = clampi(tier+(1 if event.keycode==KEY_W else -1),0,JumpPlan.TIERS.size()-1)
+				size_slider.value += 5 if event.keycode==KEY_W else -5
+				return
 			KEY_A, KEY_D:
 				heading += deg_to_rad(15 if event.keycode==KEY_A else -15)
 			KEY_1, KEY_2, KEY_3:
 				delta = event.keycode-KEY_1-plan.kind
 			KEY_ENTER, KEY_KP_ENTER:
 				if plan.valid:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 					choosing = false
 					hold = 0
 					cooldown = 0.25
 					show_guide()
 				return
+	if delta==0 and not (event is InputEventKey and event.pressed and event.keycode in [KEY_A,KEY_D]): return
 	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
 
 func remember():
@@ -384,7 +427,7 @@ func smooth_jump(p: Vector3) -> bool:
 	remember()
 	plan.shape(heights,JumpPlan.PASSES-passes)
 	passes += 1
-	rebuild()
+	rebuild(plan.cells+plan.shoulders)
 	if passes==JumpPlan.PASSES:
 		notice = JumpPlan.NAMES[plan.kind]+" complete     •     Dirt 100%     •     Smoothed 100%"
 		clear_design()
@@ -402,7 +445,7 @@ func design_action(p: Vector3, dt: float):
 		return
 	if elevation(p)-elevation(p,original)<0.005:
 		hold = 0
-		notice = "Place some dirt first, then hold E over the pile"
+		notice = "Place some dirt first, then hold %s over the pile" % controls.label("Design")
 		notice_time = 0.4
 		return
 	hold += dt
@@ -412,14 +455,15 @@ func design_action(p: Vector3, dt: float):
 		anchor = p
 		heading = eye.rotation.y
 		choosing = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		wait_release = true
 		notice_time = 0
 		marker.clear_surfaces()
 		preview(0,heading)
 
 func move_player(dt: float, crouch: bool):
-	var direction := Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	var speed := 2.0 if crouch else 4.0
+	var direction := Vector3(int(controls.held("Right"))-int(controls.held("Left")),0,int(controls.held("Back"))-int(controls.held("Forward")))
+	var speed := 2.0 if crouch else (7.5 if controls.active("Sprint") else 4.0)
 	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
 	eye.position.x = clampf(eye.position.x,-15,15)
 	eye.position.z = clampf(eye.position.z,-15,15)
