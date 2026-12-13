@@ -1,10 +1,10 @@
 extends Node3D
 
-# Shadow-only figure in world space. The shovel seen by the player is
-# camera-relative, so the shadow needs its own tool held between the hands.
+# The builder and shovel are visible from the drone and cast shadows in first person.
 var pieces: Array[MeshInstance3D] = []
 var phase := 0.0
 var stride := 0.0
+var details := Node3D.new()
 
 func _ready():
 	for i in 19:
@@ -28,9 +28,39 @@ func _ready():
 			if i in [1,5,10,13,14]:
 				limb.top_radius = 0.5
 			part.mesh = limb
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		var mat := StandardMaterial3D.new()
+		var colour := "283849"
+		if i in [0,6,11,16]: colour = "297795"
+		if i in [1,2,7,12]: colour = "c78759"
+		if i in [5,10,17,18]: colour = "262126"
+		if i==13: colour = "b07442"
+		if i==14: colour = "a2b2b8"
+		mat.albedo_color = Color(colour)
+		part.material_override = mat
 		pieces.append(part)
 		add_child(part)
+
+	add_child(details)
+	accessory(Vector3(0,0.07,0),Vector3(0.26,0.16,0.27),"ee822b")
+	accessory(Vector3(0,0.035,-0.111),Vector3(0.23,0.027,0.20),"d7631d")
+	accessory(Vector3(0,-0.003,-0.07),Vector3(0.208,0.065,0.113),"20303c")
+	accessory(Vector3(0,-0.023,0.045),Vector3(0.2,0.17,0.141),"583927")
+	set_external(false)
+
+func accessory(at: Vector3, size: Vector3, colour: String):
+	var part := MeshInstance3D.new()
+	part.mesh = SphereMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(colour)
+	part.material_override = mat
+	part.scale = size
+	part.position = at
+	details.add_child(part)
+
+func set_external(enabled: bool):
+	details.visible = enabled
+	for part in pieces:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 func segment(i: int,a: Vector3,b: Vector3,width: float,depth: float):
 	var up := (b-a).normalized()
@@ -50,6 +80,7 @@ func pose(world,dt: float):
 	var hip := Vector3(0,0.91-0.46*crouch,0.12*crouch)
 	var chest := Vector3(0,1.43-0.59*crouch,-0.06-0.17*crouch)
 	var head := chest+Vector3(0,0.245,-0.05)
+	details.position = head
 	segment(0,hip,chest,0.415,0.235)
 	segment(1,chest,head,0.122,0.135)
 	segment(2,head-Vector3.UP*0.09,head+Vector3.UP*0.09,0.184,0.211)

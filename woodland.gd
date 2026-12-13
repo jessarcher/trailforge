@@ -26,7 +26,7 @@ func build(world, sun: DirectionalLight3D):
 	env.ambient_light_energy = 0.56
 	env.fog_enabled = true
 	env.fog_light_color = Color("c4d8df")
-	env.fog_density = 0.0045
+	env.fog_density = 0.0026
 	env.fog_sky_affect = 0.18
 	env.fog_sun_scatter = 0.15
 	world.eye.environment = env
@@ -40,17 +40,17 @@ func build(world, sun: DirectionalLight3D):
 	build_hills(world)
 	for variant in 6:
 		var pine := evergreen(variant)
-		var poses: Array[Transform3D] = []
-		for j in 94:
-			var x := rng.randf_range(-61,61)
-			var z := rng.randf_range(-61,61)
-			var distance := maxf(absf(x),absf(z))
-			if distance<limit+0.65: continue
-			var scale_y := rng.randf_range(0.55,1.32)
-			var width := scale_y*rng.randf_range(0.72,1.25)
-			var basis_x := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(width,scale_y,width))
-			poses.append(Transform3D(basis_x,Vector3(x,land(x,z)-0.38,z)))
-		scatter(pine,poses)
+		for side in 4:
+			var poses: Array[Transform3D] = []
+			for j in 48:
+				var p := Vector3(rng.randf_range(-limit-10,limit+10),0,limit+rng.randf_range(0.9,29))
+				p = p.rotated(Vector3.UP,side*PI/2)
+				p.y = land(p.x,p.z)-0.38
+				var scale_y := rng.randf_range(0.65,1.44)
+				var width := scale_y*rng.randf_range(0.72,1.25)
+				var basis_x := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(width,scale_y,width))
+				poses.append(Transform3D(basis_x,p))
+			scatter(pine,poses)
 	undergrowth()
 
 func scatter(mesh: Mesh, poses: Array[Transform3D]):
@@ -153,15 +153,15 @@ func build_hills(world):
 			var ring := PackedVector3Array()
 			for j in 144:
 				var a := TAU*j/144
-				var radius := 56+layer*40+row*4.0
+				var radius := limit*1.43+layer*50+row*7.0
 				var p := radial(a)*radius
-				var peak := 22+layer*13+10*sin(a*7+layer)+6*sin(a*15)+4*cos(a*32)
-				p.y = lerpf(-8,peak,row/8.0)+rng.randf_range(-2.5,2.5)
+				var peak := 48+layer*22+19*sin(a*7+layer)+12*sin(a*15)+8*cos(a*32)
+				p.y = lerpf(-18,peak,row/8.0)+rng.randf_range(-2.5,2.5)
 				ring.append(p)
 			if row>0:
 				for j in ring.size():
 					var color := Color("486555") if row<5 else Color("757e82")
-					if ring[j].y>24+layer*5: color = Color("a6bac7")
+					if ring[j].y>44+layer*9: color = Color("a6bac7")
 					facet(previous[j-1],previous[j],ring[j],color,Vector3.UP)
 					facet(previous[j-1],ring[j],ring[j-1],color,Vector3.UP)
 			previous = ring
@@ -172,8 +172,8 @@ func build_hills(world):
 
 func undergrowth():
 	begin()
-	for j in 4200:
-		var pos := Vector3(rng.randf_range(-44,44),0,rng.randf_range(-44,44))
+	for j in 6200:
+		var pos := Vector3(rng.randf_range(-limit,limit),0,limit+rng.randf_range(0.6,12)).rotated(Vector3.UP,(j%4)*PI/2)
 		if maxf(absf(pos.x),absf(pos.z))<limit+0.3: continue
 		pos.y = land(pos.x,pos.z)-0.12
 		var radius := rng.randf_range(0.2,0.85)

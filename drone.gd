@@ -8,10 +8,9 @@ var place := Button.new()
 var knobs: Array[HSlider] = []
 var captions: Array[Label] = []
 var choices: Array[Button] = []
-var focus := Vector3.ZERO
+var return_pointer := Vector2.ZERO
 var azimuth := 0.0
 var tilt := 0.82
-var zoom := 1.0
 var dragging := 0
 var start := Vector3.ZERO
 var game
@@ -32,7 +31,7 @@ func setup(world):
 	game = world
 	hide()
 	game.add_child(camera)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.fov = 61
 	add_child(panel)
 	panel.position = Vector2(16,16)
 	panel.custom_minimum_size.x = 296
@@ -41,7 +40,7 @@ func setup(world):
 	panel.add_child(stack)
 	stack.add_theme_constant_override("separation",7)
 	var title := Label.new()
-	title.text = "TRAIL DESIGN    /    DRONE"
+	title.text = "TRAIL DESIGN    /    FREE CAM"
 	title.modulate = Color("ffda91")
 	title.add_theme_font_size_override("font_size",19)
 	stack.add_child(title)
@@ -86,7 +85,8 @@ func setup(world):
 		mat.no_depth_test = true
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.render_priority = -2 if mesh==lattice else -1
-		mat.albedo_color = Color("14342680") if mesh==lattice else Color("043e51a6")
+		mat.vertex_color_use_as_albedo = mesh==ghost
+		mat.albedo_color = Color("fff0a2b5") if mesh==lattice else Color.WHITE
 		node.material_override = mat
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		game.add_child(node)
@@ -116,15 +116,14 @@ func setup(world):
 	stack.add_child(cancel)
 	add_child(info)
 	card(info)
-	info.position = Vector2(338,606)
+	info.position = Vector2(338,586)
 	info.custom_minimum_size = Vector2(905,90)
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_theme_font_size_override("font_size",17)
+	info.add_theme_font_size_override("font_size",16)
 
 func adjust(item: String):
 	if item=="Reset shape":
 		for i in knobs.size(): knobs[i].set_value_no_signal(0 if i==4 else 100)
-		zoom = 1
 	else:
 		game.heading += deg_to_rad((15 if step_size()>0 else 5)*(1 if item.begins_with("↶") else -1))
 	game.preview(game.plan.kind,game.heading)
@@ -135,14 +134,12 @@ func dimensions() -> Vector3:
 func refresh(plan: Plan):
 	if not visible:
 		show()
-		focus = game.anchor
-		azimuth = game.eye.rotation.y+0.52
-		tilt = 0.82
-		zoom = 1
 		camera.environment = game.eye.environment
 		camera.make_current()
+		frame_design(true)
 		game.shovel.hide()
-		game.worker.hide()
+		game.worker.pose(game,0)
+		game.worker.set_external(true)
 		game.alerts.hide()
 		game.hints.hide()
 		game.hud.hide()
@@ -158,58 +155,108 @@ func refresh(plan: Plan):
 	var soil := "%.2f m³ to add" % maxf(0,volume-game.spare_soil) if volume>=0 else "%.2f m³ recovered" % -volume
 	info.text = "%s    /    %.2f m wide    •    %.2f m long    •    %.2f m %s    /    %s" % [Plan.NAMES[plan.kind],plan.size.x,plan.size.z,plan.size.y,"deep" if plan.kind==Plan.HOLE else "high",soil]
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."
-	info.text += "\nLeft drag  Move     Right drag  Orbit     Wheel  Zoom     F  Centre     Arrows  Nudge     A / D  Rotate"
+	info.text += "\nWASD   Fly     Space / Ctrl   Up / down     Shift   Fast     Right drag   Look     Wheel   Fly closer / back"
+	info.text += "\nLeft drag   Place     Q / E   Rotate     Arrows   Nudge     G   Snap     F   Frame design     Home   Builder"
 	info.modulate = Color.WHITE if plan.valid else Color("ffb3a5")
 	draw_surface(plan)
-	update_camera()
-
-func update_camera():
-	var span: float = maxf(game.plan.size.x,game.plan.size.z)
-	camera.size = clampf((span*1.32+3.5)*zoom,3,78)
 	draw_grid()
+
+func frame_design(builder := false):
+	var centre: Vector3 = game.anchor
+	var distance := maxf(4.5,game.plan.size.length()*1.04)
+	azimuth = game.eye.rotation.y+0.67
+	tilt = 0.53
+	if builder:
+		centre = game.eye.position+Vector3.FORWARD.rotated(Vector3.UP,game.eye.rotation.y)*1.7
+		distance = 6.4
+	centre.y = game.elevation(centre)+0.7
 	camera.rotation = Vector3(-tilt,azimuth,0)
-	var centre := Vector3(focus.x,game.elevation(focus),focus.z)
-	centre.y += game.plan.size.y*(-0.35 if game.plan.kind==Plan.HOLE else 0.35)
-	camera.position = centre+camera.basis.z*60-camera.basis.x*camera.size*0.22-camera.basis.y*camera.size*0.07
+	camera.position = centre+distance*(camera.basis.z-camera.basis.x*0.20-camera.basis.y*0.08)
+	constrain_camera()
+
+func constrain_camera():
+	var limit: float = game.EXTENT+0.5
+	var p := camera.position
+	p.x = clampf(p.x,-limit,limit)
+	p.z = clampf(p.z,-limit,limit)
+	p.y = clampf(p.y,game.elevation(p)+0.5,110)
+	camera.position = p
+
+func fly(dt: float):
+	var x := int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
+	var y := int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
+	var z := int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))
+	var movement := Vector3(x,y,z).rotated(Vector3.UP,azimuth)
+	if movement.length_squared()>0:
+		camera.position += movement.normalized()*dt*(28 if Input.is_key_pressed(KEY_SHIFT) else 7)
+		constrain_camera()
+
+# March the view ray against the current terrain, including shaped features.
+func ground_at(pixel: Vector2) -> Vector3:
+	var ray := camera.project_ray_normal(pixel)
+	var p := camera.position
+	for i in 1000:
+		var gap: float = p.y-game.elevation(p)
+		if gap<0.02:
+			return Vector3(p.x,0,p.z)
+		p += ray*clampf(gap*0.25,0.04,0.6)
+		if maxf(absf(p.x),absf(p.z))>game.EXTENT+1: break
+	return Vector3.INF
+
+func release_pointer():
+	if dragging==MOUSE_BUTTON_RIGHT:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().warp_mouse(return_pointer)
+	dragging = 0
 
 func pointer(event):
 	if event is InputEventMouseButton:
 		if not event.pressed:
-			if event.button_index==dragging: dragging = 0
+			if event.button_index==dragging: release_pointer()
 			return
-		if panel.get_global_rect().has_point(event.position): return
+		if dragging!=0 or panel.get_global_rect().has_point(event.position): return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				zoom = clampf(zoom*(0.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/0.88),0.25,6)
-				update_camera()
-			MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT:
-				dragging = event.button_index
-				raw_anchor = game.anchor
-				start = camera.project_position(event.position,60)
+				var step := clampf(camera.position.distance_to(game.anchor)*0.12,0.4,6)
+				camera.position += camera.basis.z*step*(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+				constrain_camera()
+			MOUSE_BUTTON_RIGHT:
+				dragging = MOUSE_BUTTON_RIGHT
+				return_pointer = event.position
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			MOUSE_BUTTON_LEFT:
+				start = ground_at(event.position)
+				if not start.is_finite(): return
+				dragging = MOUSE_BUTTON_LEFT
+				raw_anchor = game.anchor if game.plan.contains(start) else start
+				move_outline(start)
 	elif event is InputEventMouseMotion:
 		if dragging==MOUSE_BUTTON_RIGHT:
-			azimuth -= event.relative.x*0.008
-			tilt = clampf(tilt+event.relative.y*0.006,0.32,1.54)
-			update_camera()
+			azimuth -= event.relative.x*0.004
+			tilt = clampf(tilt+event.relative.y*0.004,-1.25,1.54)
+			camera.rotation = Vector3(-tilt,azimuth,0)
 		elif dragging==MOUSE_BUTTON_LEFT:
-			var here := camera.project_position(event.position,60)
-			var delta := here-start
-			start = here
-			delta -= camera.basis.z*delta.y/camera.basis.z.y
-			raw_anchor += delta
-			game.anchor = raw_anchor
-			game.anchor.x = clampf(game.anchor.x,-game.EXTENT,game.EXTENT)
-			game.anchor.z = clampf(game.anchor.z,-game.EXTENT,game.EXTENT)
-			game.preview(game.plan.kind,game.heading)
+			move_outline(ground_at(event.position))
+
+func move_outline(point: Vector3):
+	if not point.is_finite(): return
+	var proposed := raw_anchor+point-start
+	proposed.x = clampf(proposed.x,-game.EXTENT,game.EXTENT)
+	proposed.z = clampf(proposed.z,-game.EXTENT,game.EXTENT)
+	var old: Vector3 = game.anchor
+	game.anchor = proposed
+	snap_anchor()
+	if old!=game.anchor: game.preview(game.plan.kind,game.heading)
 
 func close():
 	if not visible: return
 	lattice.clear_surfaces()
 	ghost.clear_surfaces()
-	dragging = 0
+	release_pointer()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	game.eye.make_current()
 	game.shovel.show()
-	game.worker.show()
+	game.worker.set_external(false)
 	game.hud.show()
 	hide()
 
@@ -230,18 +277,15 @@ func draw_grid():
 	lattice.clear_surfaces()
 	var step := step_size()
 	if step==0: return
-	var span := mini(ceili(camera.size*1.15/step),ceili(game.EXTENT*2/step))
-	var centre := Vector3(snappedf(focus.x,step),0,snappedf(focus.z,step))
+	# Short alignment ticks show the snap spacing without covering the map.
 	lattice.surface_begin(Mesh.PRIMITIVE_LINES)
 	for axis in [Vector3.RIGHT,Vector3.BACK]:
 		var along: Vector3 = axis.cross(Vector3.UP)
-		for i in range(-span,span+1):
-			var a: Vector3 = centre+axis*i*step
-			if absf(a.dot(axis))>game.EXTENT: continue
+		for j in range(-4,5):
 			for side in [-1,1]:
-				var end: Vector3 = a+along*clampf(side*span*step,-game.EXTENT-a.dot(along),game.EXTENT-a.dot(along))
-				end.y = end.z*0.072
-				lattice.surface_add_vertex(end)
+				var p: Vector3 = game.anchor+axis*j*step+along*side*step*(0.42 if j==0 else 0.1)
+				p.y = game.elevation(p)+0.04
+				lattice.surface_add_vertex(p)
 	lattice.surface_end()
 
 func draw_surface(plan: Plan):
@@ -254,6 +298,10 @@ func draw_surface(plan: Plan):
 			strip.append(plan.wire_point(game,col/8.0-1,row/30.0))
 			if row==0 or col==0: continue
 			for v in [last[col-1],last[col],strip[col],strip[col],strip[col-1],last[col-1]]:
+				var h: float = (v.y-game.elevation(v,game.original))/plan.size.y
+				var tint := Color("084e5ea0").lerp(Color("48e5e5c8"),clampf(h,0,1))
+				if plan.kind==Plan.HOLE: tint = Color("64d9dbc8").lerp(Color("0d344dc0"),clampf(-h,0,1))
+				ghost.surface_set_color(tint if plan.valid else Color("dc5941a0"))
 				ghost.surface_add_vertex(v)
 		last = strip
 	ghost.surface_end()

@@ -1,6 +1,6 @@
 extends Node3D
 
-const HALF = 256
+const HALF = 768
 const N = 2*HALF+1
 const STEP = 0.125
 const EXTENT = HALF*STEP
@@ -66,9 +66,16 @@ var notice_time := 0.0
 func _ready():
 	seed(91)
 	lawn.frequency = 0.23
+	# Keep the original central clearing and extend its slope in all directions.
+	var ripple := PackedFloat32Array()
+	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
+	heights.resize(N*N)
 	for z in N:
+		var crossfall := cos((z-HALF+256)*0.045)
+		var grade := (z-HALF)*STEP*0.072
 		for x in N:
-			heights.append((z-HALF)*STEP*0.072 + 0.18*sin(x*0.055)*cos(z*0.045))
+			heights[z*N+x] = grade+ripple[x]*crossfall
+	build_meadow_indices()
 	for z in TILE:
 		for x in TILE:
 			var i := z*(TILE+1)+x
@@ -184,72 +191,90 @@ func cylinder(parent, pos, bottom, top, height, color):
 	parent.add_child(obj)
 	return obj
 
-var vertices := PackedVector3Array()
-var normals := PackedVector3Array()
-var colors := PackedColorArray()
+# Virgin tiles only need a few interior samples. Keep every boundary point
+# so the next tile can switch to full shovel resolution without a crack.
+var meadow_samples := PackedInt32Array()
+var meadow_faces := PackedInt32Array()
+var meadows: Array[ArrayMesh] = []
+var detailed := {}
+var dense_samples := PackedInt32Array()
 
-# Each tile owns its boundary vertices. Rebuild both copies at seams and
-# include the one-cell neighbourhood used by surface normals.
+func build_meadow_indices():
+	for z in TILE+1:
+		for x in TILE+1: dense_samples.append(z*N+x)
+	var lookup := {}
+	const STRIDE := 4
+	for z in range(0,TILE,STRIDE):
+		for x in range(0,TILE,STRIDE):
+			var base := z*N+x
+			var corners := [base,base+STRIDE,base+STRIDE*(N+1),base+STRIDE*N]
+			var edges := [z==0,x+STRIDE==TILE,z+STRIDE==TILE,x==0]
+			var centre := meadow_samples.size()
+			meadow_samples.append(base+2*(N+1))
+			for edge in 4:
+				var inc: int = [1,N,-1,-N][edge]
+				var step := 1 if edges[edge] else STRIDE
+				for j in range(0,STRIDE,step):
+					meadow_faces.append(centre)
+					for offset in [j,j+step]:
+						var sample: int = corners[edge]+offset*inc
+						if not lookup.has(sample):
+							lookup[sample] = meadow_samples.size()
+							meadow_samples.append(sample)
+						meadow_faces.append(lookup[sample])
+
 func rebuild(changes = null):
-	var dirty := {}
 	if changes==null:
-		vertices.resize(N*N)
-		normals.resize(N*N)
-		colors.resize(N*N)
-		for i in N*N:
-			update_vertex(i)
-		for i in chunks.size():
-			dirty[i] = true
-	else:
-		var touched := {}
-		for i in changes:
-			for offset in [0,-1,1,-N,N]:
-				touched[i+offset] = true
-		for i in touched:
-			update_vertex(i)
-			var x := int(i)%N
-			var z := floori(float(i)/N)
-			for tz in range(maxi(0,(z-1)>>TILE_BITS),mini(TILES-1,z>>TILE_BITS)+1):
-				for tx in range(maxi(0,(x-1)>>TILE_BITS),mini(TILES-1,x>>TILE_BITS)+1):
-					dirty[tz*TILES+tx] = true
+		if meadows.is_empty():
+			for id in chunks.size():
+				var mesh := tile_mesh(id,false)
+				meadows.append(mesh)
+				chunks[id].mesh = mesh
+		for id in detailed: chunks[id].mesh = meadows[id]
+		detailed.clear()
+		return
+	var dirty := {}
+	for i in changes:
+		var x := int(i)%N
+		var z := floori(float(i)/N)
+		# Normals on both sides of an edge depend on the edited heights.
+		for tz in range(maxi(0,(z-2)>>TILE_BITS),mini(TILES-1,(z+1)>>TILE_BITS)+1):
+			for tx in range(maxi(0,(x-2)>>TILE_BITS),mini(TILES-1,(x+1)>>TILE_BITS)+1):
+				dirty[tz*TILES+tx] = true
 	for id in dirty:
-		refresh_tile(id)
+		detailed[id] = true
+		chunks[id].mesh = tile_mesh(id,true)
 
-func refresh_tile(id: int):
+func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 	var positions := PackedVector3Array()
 	var lighting := PackedVector3Array()
 	var paint := PackedColorArray()
 	var start := (id%TILES)*TILE+floori(float(id)/TILES)*TILE*N
-	for row in TILE+1:
-		var i := start+row*N
-		positions.append_array(vertices.slice(i,i+TILE+1))
-		lighting.append_array(normals.slice(i,i+TILE+1))
-		paint.append_array(colors.slice(i,i+TILE+1))
+	var samples := dense_samples if fine else meadow_samples
+	for offset in samples:
+		var i := start+offset
+		var x := i%N
+		@warning_ignore("integer_division")
+		var z := i/N
+		var v := Vector3((x-HALF)*STEP,heights[i],(z-HALF)*STEP)
+		positions.append(v)
+		var dx := heights[maxi(i-1,z*N)]-heights[mini(i+1,z*N+N-1)]
+		var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
+		lighting.append(Vector3(dx,2*STEP,dz).normalized())
+		var field := lawn.get_noise_2d(v.x,v.z)*0.58+0.5
+		if packed[i]!=0 or absf(heights[i]-original[i])>0.005:
+			paint.append(Color("8c5336").lerp(Color("cb8755"),field))
+		else:
+			paint.append(Color("536f37").lerp(Color("b6b654"),field))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
 	arrays[Mesh.ARRAY_NORMAL] = lighting
 	arrays[Mesh.ARRAY_COLOR] = paint
-	arrays[Mesh.ARRAY_INDEX] = faces
+	arrays[Mesh.ARRAY_INDEX] = faces if fine else meadow_faces
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	chunks[id].mesh = mesh
-
-func update_vertex(i: int):
-	var x := i%N
-	@warning_ignore("integer_division")
-	var z := i/N
-	vertices[i] = Vector3((x-HALF)*STEP,heights[i],(z-HALF)*STEP)
-	var dx := heights[maxi(i-1,z*N)]-heights[mini(i+1,z*N+N-1)]
-	var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
-	normals[i] = Vector3(dx,2*STEP,dz).normalized()
-	var exposed := packed[i]!=0 or absf(heights[i]-original[i])>0.005
-	var v := vertices[i]
-	var field := lawn.get_noise_2d(v.x,v.z)*0.58+0.5
-	var tint := Color("536f37").lerp(Color("b6b654"),field)
-	if exposed:
-		tint = Color("8c5336").lerp(Color("cb8755"),field)
-	colors[i] = tint
+	return mesh
 
 func elevation(p: Vector3, field: PackedFloat32Array = heights) -> float:
 	var x := clampf(p.x/STEP+HALF,0,N-1.001)
@@ -289,8 +314,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 	if total==0:
 		return false
 	var volume := minf(0.14,total*STEP*STEP*0.22)
-	remember()
-	var before: PackedFloat32Array = history.back()[0]
+	remember(plan.cells if guided else PackedInt32Array(points.keys()))
 	# The unlimited shovel leaves the normal inventory intact, including on undo.
 	if mode==-1 and not pause_menu.god_mode:
 		scoops.append(volume)
@@ -315,22 +339,25 @@ func stroke(p: Vector3, mode: int) -> bool:
 				passes = 0
 				break
 	for i in points:
+		var before := heights[i]
 		if mode!=0:
 			heights[i] += mode*volume*points[i]/(total*STEP*STEP)
 		if mode==1 and not guided:
 			# Copy on write so undo snapshots still reference the old layers.
 			var layers: Dictionary = loose.get(i,{}).duplicate()
 			var origin := Vector3(p.x,0,p.z)
-			layers[origin] = layers.get(origin,0.0)+heights[i]-before[i]
+			layers[origin] = layers.get(origin,0.0)+heights[i]-before
 			loose[i] = layers
 		else:
 			loose.erase(i)
 	if mode==0:
 		# Multiple conservative passes even out sharp shovel marks.
 		for pass_index in 4:
-			var snapshot := heights.duplicate()
+			var snapshot := {}
+			for i in points: snapshot[i] = heights[i]
 			for i in points:
 				for offset in [-1,1,-N,N]:
+					if not points.has(i+offset): continue
 					heights[i] += (snapshot[i+offset]-snapshot[i])*minf(points[i],points.get(i+offset,0.0))*0.22
 	update_pile()
 	rebuild(points)
@@ -392,19 +419,21 @@ func _input(event):
 		cooldown = 0.25
 	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
-		heights = last[0]
-		scoops = last[1]
+		for j in last.cells.size():
+			var i: int = last.cells[j]
+			heights[i] = last.y[j]
+			packed[i] = last.mask[j]
+		scoops = last.scoops
 		clear_design()
-		plan = last[2]
-		passes = last[3]
-		spare_soil = last[4]
-		loose = last[5]
-		packed = last[6]
+		plan = last.plan
+		passes = last.passes
+		spare_soil = last.spare
+		loose = last.loose
 		if plan:
 			plan.draw(self,wire)
 			show_guide()
 		update_pile()
-		rebuild()
+		rebuild(last.cells)
 
 func show_frame_rate(enabled: bool):
 	fps.visible = enabled
@@ -418,7 +447,8 @@ func _process(dt):
 		var pedal := int(controls.held("Forward"))-int(controls.held("Back"))
 		var steer := int(controls.held("Left"))-int(controls.held("Right"))
 		bike.advance(self,minf(dt,0.1),pedal,steer,controls.held("Alt crouch"),controls.held("Sprint"),
-			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"))
+			controls.held("Crouch"),controls.held("Dig"),controls.held("Deposit"),
+			float(Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_UP)))
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
 		elif bike.balance: state = "WHEELIE" if pedal>0 else "MANUAL"
@@ -426,6 +456,15 @@ func _process(dt):
 		hud.text = "TRAILFORGE    /    %s     •     %d km/h     •     Fork %d mm    Rear %d mm" % [state,roundi(absf(bike.speed)*3.6),roundi(1000*bike.compression.x),roundi(1000*bike.compression.y)]
 		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
+		if not bike.on_ground:
+			hints.text = "↑  Front flip     ↓  Backflip     %s / %s  Whip     Release to straighten before landing" % [controls.label("Left"),controls.label("Right")]
+			hud.text = "AIR    /    %.2f s     •     %d° rotation    •    %d° sideways" % [bike.air_time,roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
+		elif bike.trick_time>0:
+			hud.text += "     •     "+bike.trick
+		elif bike.balance:
+			hud.text += "     •     %d° lift" % roundi(rad_to_deg(bike.wheelie))
+		else:
+			hints.text += "     In air   ↑ / ↓ Flip   •   Steer to whip"
 		if bike.crashed:
 			hints.text = bike.reason+"!   Getting back on your feet…"
 			if bike.fall_time>=1.35: stop_ride()
@@ -434,6 +473,7 @@ func _process(dt):
 		wait_release = false
 		hold = 0
 	if choosing:
+		drone.fly(minf(dt,0.1))
 		return
 	notice_time = maxf(0,notice_time-dt)
 	show_guide()
@@ -517,7 +557,7 @@ func preview(choice: int, angle: float):
 	drone.snap_anchor()
 	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0)
 	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
-	plan.draw(self,wire)
+	plan.draw(self,wire,true)
 	ink_guide.albedo_color = Color("72edff" if plan.valid else "ff745e")
 	show_guide()
 
@@ -537,6 +577,13 @@ func show_guide():
 		if not ready and not pause_menu.god_mode:
 			guide.text += "   •   ~%d full scoops" % ceili(missing/0.14)
 		guide.text += "\n%s  Cancel design     •     %.2f m³ spare soil" % [controls.label("Cancel plan"),spare_soil]
+		var offset := plan.center-eye.position
+		offset.y = 0
+		if offset.length()>6:
+			var across := offset.dot(eye.basis.x)
+			var ahead := offset.dot(Vector3.FORWARD.rotated(Vector3.UP,eye.rotation.y))
+			var cue := "ahead" if ahead>0.92*offset.length() else ("turn right" if across>0 else "turn left")
+			guide.text += "      •      Centre %.0f m   %s" % [offset.length(),cue]
 	else:
 		guide.visible = false
 
@@ -560,13 +607,14 @@ func place_design():
 	drone.close()
 	merge_button.hide()
 	choosing = false
+	plan.draw(self,wire)
 	hold = 0
 	cooldown = 0.25
 	show_guide()
 
 func menu_input(event):
 	var delta := 0
-	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
+	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
 		match event.keycode:
 			KEY_ESCAPE, KEY_X:
 				clear_design()
@@ -585,27 +633,32 @@ func menu_input(event):
 				drone.snap_changed((drone.spacing.selected+1)%drone.spacing.item_count)
 				return
 			KEY_F:
-				drone.focus = anchor
-				drone.update_camera()
+				drone.frame_design()
+				return
+			KEY_HOME:
+				drone.frame_design(true)
 				return
 			KEY_M:
 				if merge_button.visible: merge_button.button_pressed = not merge_button.button_pressed
 				return
-			KEY_W, KEY_S:
-				size_slider.value += 5 if event.keycode==KEY_W else -5
-				return
-			KEY_A, KEY_D:
-				heading += deg_to_rad(15 if event.keycode==KEY_A else -15)
+			KEY_Q, KEY_E:
+				heading += deg_to_rad(15 if event.keycode==KEY_Q else -15)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
 				delta = event.keycode-KEY_1-plan.kind
 			KEY_ENTER, KEY_KP_ENTER:
 				place_design()
 				return
-	if delta==0 and not (event is InputEventKey and event.pressed and event.keycode in [KEY_A,KEY_D]): return
+	if delta==0 and not (event is InputEventKey and event.pressed and event.keycode in [KEY_Q,KEY_E]): return
 	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
 
-func remember():
-	history.append([heights.duplicate(),scoops.duplicate(),plan,passes,spare_soil,loose.duplicate(),packed.duplicate()])
+func remember(cells: PackedInt32Array):
+	var y := PackedFloat32Array()
+	var mask := PackedByteArray()
+	for i in cells:
+		y.append(heights[i])
+		mask.append(packed[i])
+	history.append({"cells":cells,"y":y,"mask":mask,"scoops":scoops.duplicate(),
+		"plan":plan,"passes":passes,"spare":spare_soil,"loose":loose.duplicate()})
 	if history.size()>60:
 		history.pop_front()
 
@@ -622,6 +675,10 @@ func collect_starting_pile() -> PackedInt32Array:
 			if is_same(layers,loose[i]):
 				layers = layers.duplicate()
 				changed.append(i)
+				var last: Dictionary = history.back()
+				last.cells.append(i)
+				last.y.append(heights[i])
+				last.mask.append(packed[i])
 			var before := heights[i]
 			heights[i] -= layers[origin]
 			spare_soil += (before-heights[i])*plan.area
@@ -635,7 +692,7 @@ func collect_starting_pile() -> PackedInt32Array:
 func smooth_jump(p: Vector3) -> bool:
 	if not plan or choosing or not plan.contains(p) or plan.remaining(heights)>spare_soil+0.00001:
 		return false
-	remember()
+	remember(plan.cells.duplicate())
 	var spill := collect_starting_pile() if passes==0 else PackedInt32Array()
 	spare_soil = maxf(0,spare_soil+plan.shape(heights,JumpPlan.PASSES-passes))
 	passes += 1
@@ -724,12 +781,14 @@ func start_ride(index: int, colours: Array):
 	marker.clear_surfaces()
 	guide.hide()
 	alerts.hide()
+	hints.position.y = 628
 	hints.show()
 	buffered = 0
 
 func stop_ride():
 	if not bike.visible: return
 	pause_menu.bike_active = false
+	hints.position.y = 650
 	eye.position = bike.position
 	feet = elevation(eye.position)
 	eye.position.y = feet+1.65

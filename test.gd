@@ -79,6 +79,9 @@ func run():
 	var dynamics := check_dynamics(game)
 	print("Suspension, pumping, flight, braking and balance: ",dynamics)
 	ok = ok and layout and dynamics
+	var air := check_tricks(game)
+	print("Front and back flips, whips and missed landings: ",air)
+	ok = ok and air
 	game.sound.stop()
 	await create_timer(0.3).timeout
 	quit(0 if ok else 1)
@@ -113,7 +116,7 @@ func check_design(game, kind: int, tier: float) -> bool:
 	key(game,KEY_LEFT)
 	key(game,KEY_1+kind)
 	game.size_slider.value = tier*100
-	key(game,KEY_D)
+	key(game,KEY_E)
 	key(game,KEY_ENTER)
 	var plan = game.plan
 	if game.choosing or plan.kind!=kind or not is_equal_approx(plan.scale_factor,tier) or game.wire.get_surface_count()!=1: return false
@@ -321,7 +324,7 @@ func check_terrain(game) -> bool:
 	for kind in [3,4]:
 		var design = game.JumpPlan.new(game,Vector3(24,0,23),0.4,kind)
 		if not design.valid: return false
-		var edge = game.JumpPlan.new(game,Vector3(31.9,0,0),0,kind)
+		var edge = game.JumpPlan.new(game,Vector3(game.EXTENT-0.1,0,0),0,kind)
 		if edge.valid: return false
 		var bank: Vector3 = design.trail_point(0.58,0.5)
 		if not design.contains(bank) or design.profile(0.58,0.5)<1: return false
@@ -330,15 +333,16 @@ func check_terrain(game) -> bool:
 		for t in [0.1,0.5,0.9]:
 			var uv = design.trail_coords(design.trail_point(0.3,t)-design.center)
 			if not uv.is_equal_approx(Vector2(0.3,t)): return false
+	if game.EXTENT!=96 or game.STEP!=0.125: return false
 	var far_mesh = game.chunks[0].mesh
-	game.stroke(Vector3(24,0,24),-1)
-	if game.chunks[0].mesh!=far_mesh: return false
-	# Four separate meshes share the vertex at (24,24).
-	var y: float = game.elevation(Vector3(24,0,24))
-	for z in [6,7]:
-		for x in [6,7]:
+	game.stroke(Vector3(88,0,88),-1)
+	if game.chunks[0].mesh!=far_mesh or game.history.back().cells.size()>300: return false
+	# Four separate meshes share the vertex at (88,88).
+	var y: float = game.elevation(Vector3(88,0,88))
+	for z in [22,23]:
+		for x in [22,23]:
 			var tile = game.chunks[z*game.TILES+x].mesh.surface_get_arrays(0)
-			var idx = (7-z)*game.TILE*(game.TILE+1)+(7-x)*game.TILE
+			var idx = (23-z)*game.TILE*(game.TILE+1)+(23-x)*game.TILE
 			if not is_equal_approx(tile[Mesh.ARRAY_VERTEX][idx].y,y): return false
 	return true
 
@@ -470,12 +474,22 @@ func check_drone(game) -> bool:
 	game.pause_menu.set_god_mode(false)
 	key(game,KEY_B)
 	if not game.choosing or not game.drone.camera.current or game.shovel.visible: return false
+	if not game.worker.details.visible or game.drone.camera.projection!=Camera3D.PROJECTION_PERSPECTIVE: return false
+	var camera_start: Vector3 = game.drone.camera.position
+	var anchor_start: Vector3 = game.anchor
+	var scroll := InputEventMouseButton.new()
+	scroll.button_index = MOUSE_BUTTON_WHEEL_UP
+	scroll.position = Vector2(730,360)
+	scroll.pressed = true
+	game._input(scroll)
+	if game.anchor!=anchor_start or game.drone.camera.position==camera_start: return false
+	key(game,KEY_HOME)
 	game.anchor = Vector3(1.32,0,2.63)
 	key(game,KEY_G)
 	if not game.anchor.is_equal_approx(Vector3(1.25,0,2.75)): return false
 	key(game,KEY_RIGHT)
 	if not is_equal_approx(game.anchor.x,1.5): return false
-	key(game,KEY_A)
+	key(game,KEY_Q)
 	if not is_equal_approx(game.heading,PI/12): return false
 	key(game,KEY_7)
 	game.drone.knobs[1].value = 150
@@ -496,7 +510,7 @@ func check_drone(game) -> bool:
 	click.pressed = false
 	game._input(click)
 	key(game,KEY_ESCAPE)
-	if not game.eye.current or not game.shovel.visible or game.drone.visible: return false
+	if not game.eye.current or not game.shovel.visible or game.drone.visible or game.worker.details.visible: return false
 	key(game,KEY_B)
 	key(game,KEY_8)
 	var centre: Vector3 = game.anchor
@@ -579,3 +593,28 @@ func check_preview(preview) -> bool:
 	click.pressed = true
 	preview._gui_input(click)
 	return preview.lens.transform.is_equal_approx(original)
+
+func check_tricks(game) -> bool:
+	var track := Track.new()
+	var bike = game.bike
+	for expected in ["Backflip","Front flip","Whip","Missed the rotation","Landed sideways"]:
+		bike.hide()
+		bike.mount(game,0,game.pause_menu.bike_colours())
+		bike.position = Vector3.UP*bike.radius
+		bike.pitch = 0
+		bike.yaw = 0
+		bike.speed = 6
+		bike.hop()
+		# Repeat the same launch with about 1.1 seconds of airtime.
+		bike.lift = 5.4
+		for frame in 90:
+			var flip := 0.0
+			if expected=="Backflip" and frame<45: flip = 1
+			if expected=="Front flip" and frame<45: flip = -1
+			if expected=="Missed the rotation" and frame<22: flip = 1
+			var sideways: bool = expected=="Landed sideways" or (expected=="Whip" and frame<35)
+			bike.advance(track,1.0/60,0,float(sideways),false,false,false,false,false,flip)
+		if bike.crashed:
+			if bike.reason!=expected: return false
+		elif not bike.on_ground or bike.trick!=expected: return false
+	return true

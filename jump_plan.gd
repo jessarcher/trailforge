@@ -172,14 +172,14 @@ func wire_point(world, u: float, t: float) -> Vector3:
 	p.y += 0.035
 	return p
 
-func draw(world, mesh: ImmediateMesh):
+func draw(world, mesh: ImmediateMesh, minimal := false):
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	for line in range(-4,5):
+	for line in range(-4,5,4 if minimal else 1):
 		for j in 30:
 			mesh.surface_add_vertex(wire_point(world,line/4.0,j/30.0))
 			mesh.surface_add_vertex(wire_point(world,line/4.0,(j+1)/30.0))
-	for row in 11:
+	for row in range(0,11,10 if minimal else 1):
 		for j in 12:
 			mesh.surface_add_vertex(wire_point(world,j/6.0-1,row/10.0))
 			mesh.surface_add_vertex(wire_point(world,(j+1)/6.0-1,row/10.0))

@@ -1,6 +1,6 @@
 # ![TrailForge](branding/logo.png)
 
-A first-person mountain bike trail sculpting sandbox in a 64 × 64 metre alpine clearing. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
+A first-person mountain bike trail sculpting sandbox in a 192 × 192 metre alpine clearing. Walk to the side of the trail, dig a few scoops, then place them in a line. Stack more at the far end to form a lip. Smooth the approach and walk over it to check its shape.
 
 ![The alpine clearing and trail builder shadow in TrailForge](docs/clearing.png)
 
@@ -34,16 +34,17 @@ These are stylised interpretations with simplified spring and damping physics. W
 
 - **W** pedals, **S** slows down and reverses, and **A / D** steer.
 - **C** brakes with both wheels. Use **left mouse** for front brake or **right mouse** for rear brake. Move the mouse forward or back to shift your weight. The rider eases back towards neutral.
-- Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
+- Hold **Shift + W** for a wheelie. Hold **Shift** while coasting for a manual. Balance with small forward and backward mouse movements. Cadence, slope and the bike’s wheelbase influence the lift. Tap the rear brake to bring the front down. Pulling back too far can flip the bike.
 - Hold **Ctrl** as you enter a roller, then release on the downslope to pump. Tap **Space** to hop. Hopping from a crouch gives extra lift.
+- In the air, use **A / D** for a sideways whip. Tap **↑ / ↓** or shift your weight with the mouse to tweak pitch. Hold **↑** for a front flip or **↓** for a backflip. Hold **Ctrl** to tuck and rotate faster. Try a jump with at least a second of airtime. Release a little before 360° to slow the spin and line up both wheels with the landing.
 - Tap **E** on the ground to dismount. Hard or poorly aligned landings, steep walls and hitting the map edge at speed can throw you off. Reopen the garage to ride again.
 - The ride controls follow your bindings for Sprint, Crouch, Alt crouch, Dig, Deposit, Jump and Design. The HUD shows your speed and how much suspension travel you're using.
 
-## Build trails from above
+## Build trails with the free camera
 
 Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys.
 
-![Drone view of a step-up on a half-metre grid](docs/drone.png)
+![A roller preview and the trail builder in free camera mode](docs/drone.png)
 
 | Keys | Designs |
 | --- | --- |
@@ -53,9 +54,9 @@ Press **B** to open the drone over bare ground, or hold **E** for half a second 
 | 7 | Step-up with a lower lip and raised landing |
 | 8 | Bomb hole that cuts into the ground and returns spare soil |
 
-1. **Left drag** to move the outline. **Right drag** to orbit and tilt. Scroll to zoom. **F** centres the camera on the design.
-2. Set the overall scale from **45% to 800%**, or use **W / S** for five-point steps. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
-3. Use **A / D** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
+1. Fly with **WASD**. Hold **Space** to climb, **Ctrl** to descend or **Shift** for speed. **Right drag** to look around and scroll to fly along the viewing direction. **F** frames your design and **Home** returns the camera to your builder. Moving the camera leaves the outline in place.
+2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
+3. Use **Q / E** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. Short ticks around the centre show the spacing. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
 4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
 5. Right-click inside the outline to spread scoops if the design needs dirt. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design and resets on exit.
 6. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
