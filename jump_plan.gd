@@ -78,7 +78,9 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	center = Vector3(point.x,0,point.z)
 	grade = world.grade
 	grade_height = world.elevation(center,world.original)
-	forward = Vector3.FORWARD.rotated(Vector3.UP,heading)
+	# Use the saved angle for both placement and removal. A full extra
+	# revolution can otherwise round a vertex onto the other side of the edge.
+	forward = Vector3.FORWARD.rotated(Vector3.UP,recipe[3])
 	side = forward.cross(Vector3.UP)
 	if grade_run:
 		ends = Vector2(world.elevation(trail_point(0,0),world.original),world.elevation(trail_point(0,1),world.original))
