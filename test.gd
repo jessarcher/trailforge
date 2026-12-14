@@ -79,6 +79,7 @@ func run():
 	game.career.path = ""
 	game.pause_menu.career = game.career
 	game.career.stage = 3
+	game.career.park.axe = 0
 	game.reset_map()
 	game.change_access(false)
 	for kind in game.JumpPlan.NAMES.size():
@@ -1082,25 +1083,40 @@ func check_career(game) -> bool:
 	if game.view.boarding or c.stage!=0: return false
 	game.bike.speed = 6
 	for n in 6: game._process(0.08)
-	if c.stage!=1 or game.scoop_limit!=5 or game.EXTENT!=96: return false
+	# The former distance and build counters alone cannot open land.
+	if c.stage!=0 or game.scoop_limit!=3 or game.EXTENT!=24: return false
 	game.stop_ride()
 	for n in 12: game._process(0.09)
 	if game.bike.visible or not game.view.follow.current: return false
 	menu.animate = false
 	menu.third_person.button_pressed = false
-	game.begin_design(Vector3.ZERO)
-	key(game,KEY_8)
-	key(game,KEY_9)
-	if game.drone.more.visible or game.plan.kind!=7: return false
-	game.clear_design()
 	c.ride(0,Vector3(-6,0,8),Vector3(-6,0,-8))
 	c.ride(0,Vector3(-6,0,8),Vector3(-6,0,-8))
-	if c.ridden!=5: return false
+	if c.ridden!=5 or c.local_rides[0]!=5 or c.park.credits!=150: return false
 	c.path = "user://test-%d.save" % Time.get_ticks_usec()
 	c.save(game)
 	var saved = load("res://career.gd").new()
 	saved.path = c.path
-	if c.dirty or saved.load_game()!=0 or saved.stage!=1 or saved.ridden!=5: return false
+	if c.dirty or saved.load_game()!=0 or saved.stage!=0 or saved.local_rides[0]!=5: return false
+	# Older saves have a total ride count and no season fields.
+	var file := FileAccess.open_compressed(c.path,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	var old: Dictionary = file.get_var(false)
+	file.close()
+	old.erase("local_rides")
+	old.stage = 2
+	old.park.erase("medals")
+	old.park.erase("shovel")
+	old.park.erase("axe")
+	old.park.credits = 500
+	old.finished = [false,false,false]
+	file = FileAccess.open_compressed(c.path,FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
+	file.store_var(old)
+	file.close()
+	var legacy = load("res://career.gd").new()
+	legacy.path = c.path
+	if legacy.load_game()!=0 or not legacy.available(1) or legacy.available(2): return false
+	if legacy.park.shovel!=2 or legacy.park.axe!=0: return false
+	if legacy.park.credits!=500 or legacy.park.medals.size()!=4 or legacy.local_rides[1]!=0: return false
 	DirAccess.remove_absolute(c.path)
 	c.path = ""
 	var before: float = game.elevation(Vector3(-6,0,0))
@@ -1111,17 +1127,130 @@ func check_career(game) -> bool:
 		var p := Vector3(j%10*3-12,0,floori(j/10.0)*3-12)
 		c.complete(0,game.JumpPlan.new(game,p,0,0))
 		c.ride(0,p+Vector3.BACK,p+Vector3.FORWARD)
-		if c.ridden!=j: return false
-		if c.available(1)!=(j>=25) or c.available(2)!=(j>=100): return false
-		if j==25 and (game.scoop_limit!=8 or game.level()!=2): return false
-	for map in 3:
-		for j in 3:
-			c.complete(map,game.JumpPlan.new(game,Vector3(j*8,0,0),0,0))
-		if not c.finished[map]: return false
-	if c.available(4) or game.level()!=4 or game.scoop_limit!=10 or game.stroke_time>=0.25: return false
-	tool.chop(0)
-	if tool.logs!=4: return false
-	return true
+		if c.ridden!=j or c.stage!=0: return false
+	# Start the season with the income from just the first five rides.
+	c.park.credits = 150
+	if not check_season(game): return false
+	if c.available(4) or game.level()!=4 or game.scoop_limit!=5 or game.stroke_time!=0.20: return false
+	var shop = game.park
+	c.park.credits = 6000
+	for tier in range(1,5):
+		shop.buy(1)
+		if tier>1: shop.buy(0)
+		if game.axe_tier!=tier or game.shovel_tier!=tier: return false
+		var logs: int = tool.logs
+		for hit in game.Equipment.HITS[tier]:
+			if tool.logs!=logs: return false
+			tool.chop(tier)
+		if tool.logs!=logs+game.Equipment.LOGS[tier]: return false
+	var left: int = c.park.credits
+	shop.buy(0)
+	shop.buy(1)
+	return c.park.credits==left and game.scoop_limit==12 and game.stroke_time==0.09
+
+func check_season(game) -> bool:
+	var park = game.park
+	var menu = game.pause_menu
+	var c = game.career
+	var b = game.bike
+	for hud in 3:
+		menu.hud_mode.select(hud)
+		game._process(0)
+		if not game.progress.visible or game.progress.title.text!="OPENING DAY": return false
+	menu.set_god_mode(true)
+	game._process(0)
+	if game.progress.visible or park.begin(park.Mode.RACE,0,0) or park.eligible(0): return false
+	menu.set_god_mode(false)
+	menu.hud_mode.select(0)
+	for stage in 4:
+		var map: int = park.Season.MAP[stage]
+		game.switch_map(map)
+		if game.map_id!=map or c.stage!=stage: return false
+		if b.visible: game.stop_ride(false)
+		if stage==1:
+			if game.scoop_limit!=3 or game.axe_tier!=-1 or game.EXTENT!=96: return false
+			var wallet: int = park.data.credits
+			park.buy(1)
+			park.buy(0)
+			if game.scoop_limit!=5 or game.axe_tier!=0 or park.data.credits!=wallet-300: return false
+			game.begin_design(Vector3.ZERO)
+			key(game,KEY_8)
+			key(game,KEY_9)
+			if game.drone.more.visible or game.plan.kind!=7: return false
+			game.clear_design()
+		# Clear a corridor for reproducible guest runs. Course length, gates,
+		# rider approval and the event result all come from live physics.
+		if map>0:
+			for i in game.timber.trunks.size():
+				if absf(game.timber.trunks[i].position.x)<2:
+					for n in 3: game.timber.chop(i)
+			for j in 3:
+				var point := Vector3(0,0,65-j*8)
+				c.complete(map,game.JumpPlan.new(game,point,0,0))
+				c.ride(map,point+Vector3.BACK,point+Vector3.FORWARD)
+		if c.stage!=stage or park.begin(park.Mode.RACE,0,stage): return false
+		game.eye.position = Vector3(0,10,11 if stage==0 else 74)
+		game.eye.rotation.y = 0
+		if not park.begin(park.Mode.RECORD): return false
+		park.countdown = 0
+		for frame in 1200:
+			b.advance(game,1.0/60,1,0,b.speed>15)
+			park.step(1.0/60)
+			if not park.active: return false
+			if park.distance>park.Season.LENGTH[stage]+3 and b.on_ground:
+				park.finish_recording()
+				break
+		if park.active or park.ready_for(stage): return false
+		if not park.begin(park.Mode.GUEST,park.Season.RIDER[stage]): return false
+		for frame in 1600:
+			game.tick(1.0/60)
+			if not park.active: break
+		if map>0:
+			if park.ready_for(stage): return false
+			# Give the new venue a beginner run and a practice lap to
+			# finish the local contracts without hosting an event.
+			for visitor in ([0,1] if stage==3 else [0]):
+				if not park.begin(park.Mode.GUEST,visitor): return false
+				for frame in 1800:
+					game.tick(1.0/60)
+					if not park.active: break
+			if not park.begin(park.Mode.RACE): return false
+			park.countdown = 0
+			for frame in 1200:
+				b.advance(game,1.0/60,1,0,stage==3 and b.speed>15)
+				park.step(1.0/60)
+				if not park.active: break
+		if not park.ready_for(stage) or c.stage!=stage: return false
+		for attempt in (2 if stage==1 else 1):
+			if not park.begin(park.Mode.RACE,0,stage): return false
+			park.countdown = 0
+			for frame in 1200:
+				if stage==1 and attempt==1 and frame==115: b.hop()
+				b.advance(game,1.0/60,1,0,stage==3 and b.speed>15)
+				park.step(1.0/60)
+				if not park.active: break
+			if park.active or not menu.park_menu.visible: return false
+			if stage==1 and attempt==0 and c.stage!=1: return false
+			menu.park_menu.close()
+			menu.resume()
+		print(park.message)
+		if c.stage!=stage+1 or not c.park.medals[stage]: return false
+		if stage==1 and (game.scoop_limit!=5 or not c.available(1)): return false
+		if stage==0:
+			var earnings: int = park.data.credits
+			if not park.begin(park.Mode.RACE,0,stage): return false
+			park.countdown = 0
+			park.braked = true
+			for frame in 600:
+				b.advance(game,1.0/60,1,0,false)
+				park.step(1.0/60)
+				if not park.active: break
+			if park.result_card.get("medal")!=1 or c.park.medals[0]!=2: return false
+			if park.data.credits!=earnings or c.stage!=1: return false
+			menu.park_menu.close()
+			menu.resume()
+	game.switch_map(0)
+	return c.stage==4
 
 func check_switchback(game) -> bool:
 	var menu = game.pause_menu
@@ -1371,7 +1500,7 @@ func check_park(game) -> bool:
 	var bike = game.bike
 	menu.open()
 	menu.park_menu.open()
-	for tab in 4: menu.park_menu.page(tab)
+	for tab in 5: menu.park_menu.page(tab)
 	menu.park_menu.close()
 	menu.resume()
 	# Mark the route from the starter spawn, with a slower reference ghost.
@@ -1401,10 +1530,16 @@ func check_park(game) -> bool:
 			if not park.active: break
 		if park.active or park.data.credits!=800 or not park.has(6): return false
 	if park.route.best.result>=park.route.result or park.has(11): return false
-	park.buy(0)
-	park.buy(0)
 	park.buy(1)
-	if park.data.credits!=0 or not park.bucket or not park.data.lift: return false
+	park.buy(3)
+	if park.data.credits!=800 or park.bucket or game.axe_tier!=-1: return false
+	park.buy(2)
+	park.buy(2)
+	park.buy(0)
+	if park.data.credits!=150 or game.scoop_limit!=5 or not park.data.lift: return false
+	park.data.credits = 1200
+	park.buy(3)
+	if park.data.credits!=0 or not park.bucket: return false
 	park.lift()
 	if bike.position.distance_to(park.route.points[0])>0.01: return false
 	game.stop_ride(false)
@@ -1431,7 +1566,7 @@ func check_park(game) -> bool:
 	menu.save_enabled = false
 	var loaded = load("res://career.gd").new()
 	loaded.path = game.career.path
-	if loaded.load_game()!=0 or loaded.park.credits!=72 or not loaded.park.lift: return false
+	if loaded.load_game()!=0 or loaded.park.credits!=72 or not loaded.park.lift or loaded.park.shovel!=1 or not loaded.park.bucket: return false
 	if loaded.park.routes[0].best.result!=park.route.best.result: return false
 	var config := ConfigFile.new()
 	slots.unlocked[0] = true

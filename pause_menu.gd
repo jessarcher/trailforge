@@ -143,7 +143,9 @@ func setup(eye: Camera3D, shovel: Node3D):
 	settings_button = button(main,"Settings",open_settings)
 	panel.add_child(park_menu)
 	park_menu.hide()
-	button(main,"Bike park",park_menu.open).modulate = Color("99ffdc")
+	var club := button(main,"Bike park   /   Season",park_menu.open)
+	club.modulate = Color("99ffdc")
+	main.move_child(club,3)
 	button(main,"Bike garage",open_garage)
 	button(main,"Choose map",open_maps)
 	setup_maps(panel)
@@ -215,9 +217,10 @@ func setup(eye: Camera3D, shovel: Node3D):
 	resolution.custom_minimum_size.y = 28
 	resolution.value = config.get_value("display","resolution",0)
 	settings.add_child(resolution)
-	for item in ["HUD    /    Full","HUD    /    Speed only","HUD    /    Hidden"]:
+	for item in ["HUD    /    Full","HUD    /    Speed + objective","HUD    /    Objective only"]:
 		hud_mode.add_item(item)
 	hud_mode.select(clampi(config.get_value("view","hud_mode",0),0,2))
+	hud_mode.tooltip_text = "The career objective stays visible outside God Mode."
 	hud_mode.custom_minimum_size.y = 38
 	settings.add_child(hud_mode)
 	restore_display(config)
@@ -289,10 +292,10 @@ func open_maps():
 		var locked: bool = not god_mode and not career.available(i)
 		map_buttons[i].disabled = locked
 		var hint := "    •    Return to start" if i==current_map else ""
-		if locked: hint = "    •    Ride %d builds" % [0,25,100][i]
+		if locked: hint = "    •    Win "+park_menu.park.Season.NAME[i]
 		elif i<career.MAP_STAGE.size() and not god_mode:
 			if career.stage==0: hint = "    •    Starter clearing"
-			elif career.stage>=3: hint = "    •    Trail complete" if career.finished[i] else "    •    Build a trail"
+			elif career.stage<4 and park_menu.park.Season.MAP[career.stage]==i: hint = "    •    Current event"
 		map_buttons[i].text = MAPS[i]+hint
 	map_buttons[current_map].grab_focus()
 
@@ -307,11 +310,11 @@ func inventory(logs: int, scoops: int):
 	open()
 	main.hide()
 	bag.show()
-	var tools := "1   Shovel     •     2   Axe\nChop trees for logs. Choose Wood in the drone." if career.stage>0 or god_mode else "1   Shovel     •     Finish 5 builds and ride to unlock the axe."
+	var tools := "1   Shovel     •     2   Axe\nChop trees for logs. Choose Wood in the drone." if career.park.axe>=0 or god_mode else "1   Shovel     •     Buy a wooden axe in Bike park / Shop after Opening Day."
 	if god_mode:
 		contents.text = "%s\n\nUnlimited logs and dirt    •    One-hit axe\n\n1   Shovel     •     2   Axe     •     B   All designs" % MAPS[current_map]
 		return
-	var capacity := str(career.CAPACITY[career.stage])
+	var capacity := str(get_parent().scoop_limit)
 	contents.text = "%s\n\nLogs       %d     •     Shovel       %d / %s\n\n%s" % [MAPS[current_map],logs,scoops,capacity,tools]
 
 func close_inventory():
@@ -565,6 +568,8 @@ func set_unlock(unlocked: bool):
 
 func set_god_mode(enabled: bool):
 	god_mode = enabled
+	hud_mode.set_item_text(1,"HUD    /    Speed only" if enabled else "HUD    /    Speed + objective")
+	hud_mode.set_item_text(2,"HUD    /    Hidden" if enabled else "HUD    /    Objective only")
 	god_toggle.set_pressed_no_signal(enabled)
 	reveal(false)
 	god_mode_changed.emit(enabled)

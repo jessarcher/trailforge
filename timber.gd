@@ -1,6 +1,9 @@
 extends Node3D
 
-const YIELD_LOGS := 4
+const Equipment = preload("res://equipment.gd")
+var edge := StandardMaterial3D.new()
+var swing_time: float:
+	get: return Equipment.SWING[maxi(0,game.axe_tier)]
 var trunks: Array[MeshInstance3D] = []
 var hits := {}
 var felled := {}
@@ -22,10 +25,6 @@ func setup(world):
 	axe.rotation = Vector3(-0.66,0.25,-0.34)
 	game.cylinder(axe,Vector3(0,-0.05,0),0.024,0.021,0.78,"975938")
 	game.cylinder(axe,Vector3(0,-0.32,0),0.029,0.027,0.21,"263738")
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("637578")
-	steel.metallic = 0.48
-	steel.roughness = 0.31
 	game.cylinder(axe,Vector3(0,0.263,0),0.046,0.046,0.108,"37434a")
 	game.cylinder(axe,Vector3(0,0.184,0),0.026,0.029,0.045,"d78736")
 	var head := MeshInstance3D.new()
@@ -35,7 +34,7 @@ func setup(world):
 	head.rotation.z = -PI/2
 	head.rotation.y = -0.57
 	head.position = Vector3(-0.047,0.264,0)
-	head.material_override = steel
+	head.material_override = edge
 	axe.add_child(head)
 	axe.hide()
 	game.add_child(bar)
@@ -122,7 +121,7 @@ func obstructs(plan) -> bool:
 	return false
 
 func equip(use_axe: bool):
-	equipped = use_axe and game.level()>0
+	equipped = use_axe and game.axe_tier>=0
 	game.shovel.visible = not equipped and not game.bike.visible and not game.choosing
 	axe.visible = equipped and not game.bike.visible and not game.choosing
 	game.buffered = 0
@@ -131,8 +130,9 @@ func equip(use_axe: bool):
 	if game.view.world: game.view.refresh()
 
 func update_bar(visible_hud: bool, size: Vector2):
-	slots[0].text = "1   Power bucket" if game.park.bucket else "1   Shovel"
-	slots[1].visible = game.level()>0
+	slots[0].text = "1   Power bucket" if game.park.bucket else "1   "+Equipment.name_for(0,game.shovel_tier)
+	slots[1].visible = game.axe_tier>=0
+	slots[1].text = "2   "+Equipment.name_for(1,game.axe_tier)
 	slots[2].visible = game.level()>0
 	bar.visible = visible_hud and not game.bike.visible and not game.choosing
 	bar.position = Vector2((size.x-bar.size.x)/2,size.y-113)
@@ -155,21 +155,22 @@ func aim() -> int:
 func use_axe(dt: float):
 	target = aim()
 	swing = maxf(0,swing-dt)
-	var arc := sin(PI*swing/0.39)
+	var arc := sin(PI*swing/swing_time)
 	axe.rotation.x = -0.66-arc
 	axe.rotation.z = -0.34+arc*0.73
 	reticle.modulate = Color("ffc361") if target>=0 else Color.WHITE
 	game.hud.text = "AXE    /    ∞ logs" if game.pause_menu.god_mode else "AXE    /    %d logs" % logs
 	game.hints.text = "Aim at a trunk    •    Hold %s to chop    •    1   Shovel    •    I   Inventory" % game.controls.label("Dig")
 	game.alerts.visible = game.notice_time>0 or target>=0
-	game.alerts.text = game.notice if game.notice_time>0 else ("Chop    •    One hit" if game.level()==4 else "Chop    %d / 3" % hits.get(target,0))
+	var needed: int = Equipment.HITS[game.axe_tier]
+	game.alerts.text = game.notice if game.notice_time>0 else ("Chop    •    One hit" if needed==1 else "Chop    %d / %d" % [hits.get(target,0),needed])
 	if swing>0 or not (game.buffered==-1 or game.controls.held("Dig")): return
 	game.buffered = 0
-	swing = 0.39
+	swing = swing_time
 	if target>=0: chop(target)
 
 func chop(i: int):
-	if game.level()==0 or i<0 or felled.has(i): return
+	if game.axe_tier<0 or i<0 or felled.has(i): return
 	hits[i] = hits.get(i,0)+1
 	var tree := trunks[i]
 	var away: Vector3 = tree.position-game.eye.position
@@ -177,11 +178,12 @@ func chop(i: int):
 	away = away.normalized()
 	game.sound.play_stroke(-1)
 	game.tools.scatter(tree.position+Vector3.UP-away*0.24,-1)
-	if hits[i]<3 and game.level()<4: return
+	if hits[i]<Equipment.HITS[game.axe_tier]: return
 	game.career.dirty = true
 	felled[i] = true
-	logs += YIELD_LOGS
-	game.notice = "+%d logs    •    %d in inventory" % [YIELD_LOGS,logs]
+	var amount: int = Equipment.LOGS[game.axe_tier]
+	logs += amount
+	game.notice = "+%d logs    •    %d in inventory" % [amount,logs]
 	game.notice_time = 2.3
 	var rest := tree.basis
 	var axis := Vector3.UP.cross(away).normalized()

@@ -29,10 +29,11 @@ func scatter(position_on_ground: Vector3, mode: int):
 	debris.initial_velocity_max = 2.1 if mode<0 else 1.25
 	debris.restart()
 
+var metal := StandardMaterial3D.new()
+
 func blade(shovel: Node3D):
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var metal := StandardMaterial3D.new()
 	metal.vertex_color_use_as_albedo = true
 	metal.cull_mode = BaseMaterial3D.CULL_DISABLED
 	metal.metallic = 0.35
@@ -41,7 +42,7 @@ func blade(shovel: Node3D):
 	# Curved pressed steel pan with turned-up edges and a polished bevel.
 	for j in 6:
 		for i in 12:
-			var tint := Color("d0dadd") if j==5 or i==0 or i==11 else Color("65787c")
+			var tint := Color.WHITE if j==5 or i==0 or i==11 else Color("acb4b7")
 			st.set_color(tint)
 			var a := blade_point(i,j)
 			var b := blade_point(i+1,j)

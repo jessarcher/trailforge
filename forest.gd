@@ -14,10 +14,22 @@ var displayed_extent := 0.0
 var switching := false
 var view := preload("res://player_view.gd").new()
 var ready_to_save := false
+const Equipment = preload("res://equipment.gd")
+var shovel_tier: int:
+	get: return 4 if pause_menu.god_mode else career.park.shovel
+var axe_tier: int:
+	get: return 4 if pause_menu.god_mode else career.park.axe
 var scoop_limit: int:
-	get: return career.CAPACITY[level()]
+	get: return Equipment.CAPACITY[shovel_tier]
 var stroke_time: float:
-	get: return 0.09 if park.world and park.bucket else (0.125 if level()==4 else 0.25)
+	get: return 0.09 if park.world and park.bucket else Equipment.STROKE[shovel_tier]
+
+func refresh_tools():
+	Equipment.finish(tools.metal,shovel_tier)
+	Equipment.finish(timber.edge,axe_tier)
+	if axe_tier<0 and timber.equipped: timber.equip(false)
+	timber.swing = 0
+	update_pile()
 
 func level() -> int:
 	return 4 if pause_menu.god_mode else career.stage
@@ -208,6 +220,7 @@ func _ready():
 	bike.motion_reset.connect(jumps.reset_attempt)
 	bike.jump_landed.connect(func(result: Vector3): jumps.record(result,map_id==BigAir.MAP))
 	career.restore(self)
+	refresh_tools()
 	ready_to_save = true
 	add_child(view)
 	feet = elevation(eye.position)
@@ -215,6 +228,14 @@ func _ready():
 	worker.pose(self,0)
 	view.setup(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not career.park.intro and career.path!="" and pause_menu.animate:
+		show_season.call_deferred()
+
+func show_season():
+	career.park.intro = true
+	career.dirty = true
+	pause_menu.open()
+	pause_menu.park_menu.open()
 
 func cylinder(parent, pos, bottom, top, height, color):
 	var obj := MeshInstance3D.new()
@@ -459,6 +480,8 @@ func _input(event):
 			pause_menu.inventory(timber.logs,scoops.size())
 			return
 		if not bike.visible and event.keycode in [KEY_1,KEY_2]:
+			if event.keycode==KEY_2 and axe_tier<0:
+				career.announce("Win Opening Day to stock the tool shop." if level()==0 else controls.label("Park")+"   Bike park    /    Shop    •    Wooden axe   $100")
 			timber.equip(event.keycode==KEY_2)
 			return
 	if not bike.visible and controls.pressed(event,"Cancel plan") and plan:
@@ -556,7 +579,7 @@ func _process(dt):
 		hints.text = "%s   Rise (double tap to land)      %s   Descend      %s   Boost      %s   Toggle noclip" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint"),controls.label("Noclip")]
 	var size := get_viewport().get_visible_rect().size
 	var full := pause_menu.hud_mode.selected==0
-	progress.visible = full and not choosing
+	progress.visible = not pause_menu.god_mode or (full and not choosing)
 	if progress.visible:
 		if course: course.update_station(bike.position if bike.visible else eye.position)
 		progress.refresh(self,size)
@@ -571,6 +594,7 @@ func _process(dt):
 	guide.visible = guide.visible and full and not timber.equipped
 	alerts.visible = alerts.visible and full and not choosing and not bike.visible
 	fps.visible = full and pause_menu.show_fps.button_pressed
+	fps.offset_top = hud.position.y if choosing and progress.visible else 20
 	timber.update_bar(full and not guide.visible and not park.active,size)
 	pause_menu.saves.tick(self,dt)
 	if view.external and not choosing and not bike.visible and not park.active: view.position_camera()
@@ -607,9 +631,7 @@ func tick(dt):
 			if controls.held("Alt crouch") or controls.held("Dig") or controls.held("Deposit"): park.braked = true
 			park.step(minf(dt,0.1))
 		if not course and not pause_menu.god_mode and not bike.crashed and (grounded_before or bike.on_ground):
-			var old_stage := career.stage
 			career.ride(map_id,before,bike.position)
-			if career.stage!=old_stage: change_access(false)
 		var state := "RIDE"
 		if not bike.on_ground: state = "AIR"
 		elif bike.fakie: state = "FAKIE"
@@ -632,8 +654,10 @@ func tick(dt):
 			hud.text += "     •     %d° lift" % roundi(rad_to_deg(bike.wheelie))
 		else:
 			hints.text += "     Hold rear brake + steer to drift"
+		if park.headliner>=0 and bike.on_ground:
+			hints.text = park.Season.RULE[park.headliner].replace("Jump",controls.label("Jump"))
 		if park.mode==park.Mode.RECORD and bike.on_ground:
-			hints.text = "Ride at least 20 m    •    "+controls.label("Park")+"   Save finish gate     •     Esc   Options"
+			hints.text = "Finish on the ground, 12 m from the start    •    "+controls.label("Park")+"   Save finish gate     •     Esc   Options"
 		if bike.crashed:
 			hud.text = "WIPEOUT    /    "+bike.reason
 			hints.text = "Getting back on the bike…"
@@ -1142,6 +1166,7 @@ func switch_map(index: int):
 	if index<0 or index>=pause_menu.MAPS.size(): return
 	park.cancel()
 	park.message = ""
+	park.result_card = {}
 	set_flight(false)
 	if index==map_id:
 		if bike.visible:
@@ -1279,7 +1304,7 @@ func change_access(god: bool):
 	if level()==0:
 		timber.equip(false)
 		drone.wood.set_pressed_no_signal(false)
-	update_pile()
+	refresh_tools()
 	career.save(self)
 
 func _exit_tree():

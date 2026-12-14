@@ -51,7 +51,7 @@ func refresh(world,screen: Vector2):
 	if course:
 		key.append_array([course.sector,roundi(course.station),world.bike.visible])
 	else:
-		key.append_array([c.stage,c.built,c.ridden,c.serial,c.pending.size(),c.trails[world.map_id].size(),world.pause_menu.god_mode,c.toast_time>0,c.toast])
+		key.append_array([c.stage,c.built,c.ridden,c.serial,c.pending.size(),c.park.stamps.size(),world.choosing,world.controls.keys["Park"],world.controls.keys["Drone"],world.pause_menu.god_mode,c.toast_time>0,c.toast])
 	if world.park.active: key.append_array([world.park.mode,world.park.countdown,world.park.elapsed])
 	if last==key: return
 	last = key
@@ -64,17 +64,17 @@ func refresh(world,screen: Vector2):
 	elif world.pause_menu.god_mode:
 		goal = ["GOD MODE","All areas open  •  Career progress paused",1,1]
 	else:
-		goal = c.goal(world.map_id)
+		goal = world.park.Season.hud(world.park)
 	title.text = goal[0]
 	detail.text = goal[1]
 	count.text = "%d / %d" % [goal[2],goal[3]] if not world.pause_menu.god_mode else "∞"
-	if world.park.mode==world.park.Mode.RECORD: count.text = "%d m" % goal[2]
+	if world.park.mode==world.park.Mode.RECORD: count.text = "%d / %d m" % [goal[2],goal[3]]
 	if course: count.text = "%d / %d m" % [goal[2],goal[3]]
 	bar.max_value = goal[3]
 	bar.value = goal[2]
 	fill.bg_color = Color("f7bc68") if bar.value==bar.max_value else Color("75d5a4")
-	toast.visible = not course and c.toast_time>0
+	toast.visible = not world.choosing and not course and c.toast_time>0
 	toast.text = c.toast if toast.visible else ""
-	custom_minimum_size.x = minf(670,screen.x-60)
+	custom_minimum_size.x = 530 if world.choosing else minf(670,screen.x-60)
 	reset_size()
-	position = Vector2(roundf((screen.x-size.x)/2),12)
+	position = Vector2(screen.x-size.x-18 if world.choosing else roundf((screen.x-size.x)/2),12)

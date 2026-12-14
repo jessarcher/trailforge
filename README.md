@@ -1,8 +1,8 @@
 # ![TrailForge](branding/logo.png)
 
-Start with a shovel in a small alpine clearing and unlock three 192 × 192 metre maps. Press **B** to outline a roller. Dig a few scoops beside it, put them inside the outline, then hold **E** to pack the dirt once the guide turns green.
+The chairlift is up for sale. You have one summer to turn a small alpine clearing into a bike park and win the lift for the club. Press **P** to meet Mia and see your next event. Press **B** to outline a roller. Dig a few scoops beside it, put them inside the outline, then hold **E** to pack the dirt once the guide turns green.
 
-![Third-person walking and the progress bar in Alpine Clearing](docs/clearing.png)
+![Mia’s Opening Day request in the Season menu](docs/season.jpg)
 
 ## Download and play
 
@@ -23,7 +23,7 @@ To play from source, open project.godot in Godot 4.7.2 and press F5.
 
 The game starts in fullscreen by default. Use **Esc → Settings → Window mode** to switch between Fullscreen and Windowed. The game remembers your choice, window size and maximised state.
 
-The **3D resolution** slider offers Native and nine presets including **1440 × 1080**. The game preserves the selected aspect ratio, so some displays will show black bars. The 3D render scale ranges from 25% to 200% of the available viewport. Use **HUD → Full, Speed only or Hidden** to choose how much you see. Speed only shows km/h while riding and hides the building HUD. Menus and tool aiming stay available.
+The **3D resolution** slider offers Native and nine presets including **1440 × 1080**. The game preserves the selected aspect ratio, so some displays will show black bars. The 3D render scale ranges from 25% to 200% of the available viewport. Use **HUD → Full, Speed + objective or Objective only**. The current goal and progress bar stay visible in all three modes. God Mode lets you choose **Speed only** or **Hidden** instead.
 
 ## Save games
 
@@ -33,31 +33,45 @@ The **3D resolution** slider offers Native and nine presets including **1440 × 
 - **Restart** asks before clearing the selected slot, including God Mode discovery, records, upgrades and earnings. Controls, sound and display settings are shared.
 - Each slot keeps your terrain, inventory, progression, recorded park routes, ghosts and records. You return to the map spawn. Finish any active run or outline before switching. Undo history stays in the current session.
 
-## Run a bike park
+## Last Chair summer series
 
-Press **P** or open **Esc → Bike park** on a career map. Choose the bike you want in the garage before starting. Use the full HUD for timing and gate progress.
+Press **P → Season** on any career map. Each chapter has a checklist, a guest rider and a hosted event. Finish the checklist and choose **Host** to race for the next unlock. You can practise as often as you like. Only a win in the hosted event advances the story.
 
-1. Face down your trail and choose **Record from here**. Wait for the countdown, ride at least 20 m and press **P** on the ground at least 12 m from your start. Your ride sets the gates and the first ghost. You can keep one recorded line on each career map. Saving a replacement keeps your builds and contract rewards.
-2. Open **Guest riders** and watch Mia, Kai or Zoe ride. Each aims for a different speed, steering along your recorded line using the live terrain and bike physics. Their reports identify problem spots. Reshape the trail and try again.
-3. Choose **Race from start** to chase your quickest run. Pass between each pair of mint poles in order and finish on the ground under the gold arch. A negative split means you're ahead. Use **Esc → Bike park → End run** to abandon an attempt.
-4. **Contracts** pay once per map. Try a brakeless lap, link two jumps or land a 360°. After seven contracts on a map, have Zoe test a long route and beat her time for the Park Cup. Long routes start at 60 m in Alpine, 85 m on Gumtree and 110 m on Gravity. Finish all 36 contracts for Park legend.
-5. Buy **Upgrades** with the earnings. Toggle the power bucket for faster digging with four times the scoop volume. The bike lift returns you to your recorded start with **R** outside an event. Both are instant tools. A lease opens the next area early, or you can use the original unlocks below.
+| Event | Get the park ready | Race goal | First win |
+| --- | --- | --- | --- |
+| Opening Day | Build 3 features, record 20 m in Alpine Clearing and get Mia through with no jump over 0.5 s | Clear the gates and finish on the ground | $150, full Alpine Clearing, timber, the option to buy an axe and 8 main designs |
+| After School Jam | Ride 5 Alpine features, record 60 m, get Kai through and earn 5 Alpine contracts | Land a jump with at least 0.35 s of air | $300, Gumtree Ridge and all designs |
+| Bell Run | Ride 3 Gumtree features, record 85 m, get Kai through and earn 5 local contracts | Ring at least half the bells by riding through the gold flags | $500 and Gravity Run |
+| Last Chair | Ride 3 Gravity features, record 110 m, get Zoe’s time and earn 6 local contracts | Finish within 125% of Zoe’s time plus one second | $800 and Sandbox |
 
-God Mode pauses park events. Switching maps cancels an active run. Resetting a map removes its recorded route, ghost and guest reports. Earned contracts and upgrades remain.
+![Riding between gold flags on the Bell Run course](docs/bell-run.jpg)
 
-## Progress and Sandbox
+- **Build and ride.** Start with a three-scoop shovel, roller, kicker, tabletop and both berms. Finish each outline, then ride over it to count the feature once. Your first Alpine rides count towards the jam.
+- **Record.** Face down the trail, choose **Record from here** and wait for the countdown. Press **P** on the ground at least 12 m away from the start after riding the required distance. You have one route per map. Recording a replacement resets the ghost and guest approvals. Builds and earned contracts stay.
+- **Invite guests.** Watch Mia, Kai or Zoe ride your line. Check the report, reshape trouble spots and try again.
+- **Race.** Ride through the gates in order and finish on the ground. Use **Trail office** to practise against your best ghost. End a run with **Esc → Bike park → Trail office → End run**.
+- **Spend your winnings.** Open **P → Shop** to upgrade your shovel and axe separately. You keep each tool across every map in that save.
+- **Chase gold.** Replay events to improve your medals. Contracts pay once per map. Complete seven local contracts and beat Zoe on a long route for the Park Cup. Earn all 36 contracts for Park Legend.
 
-The bar at the top of the **Full** HUD shows your next goal. Use **Esc → Settings → Third-person walking** to see your builder on foot.
+Existing saves keep their unlocked land, gear, trails and earnings. Older saves may need new rides on local features or fresh guest runs where they only tracked totals. Choose **Esc → Saves → New game** on an empty slot to play from Opening Day.
 
-| Goal | What opens up | Shovel |
-| --- | --- | --- |
-| Start | 48 × 48 m Alpine Clearing, roller, kicker, tabletop and both berms | 3 scoops |
-| Finish 5 designs, then pedal a short distance | Full Alpine Clearing, axe, timber and all 8 main designs | 5 scoops |
-| Build and ride 25 features in total | Gumtree Ridge and all 17 extra designs under **More** | 8 scoops |
-| Build and ride 100 features in total | Gravity Run and the final trail challenge | 8 scoops |
-| Build a new trail on each of the three maps | Sandbox, twice as fast digging and depositing, one-hit tree chopping | 10 scoops |
+## Tool shop
 
-Finish dirt features by smoothing the outline, or place a timber build. Ride over each finished feature to count it once. The first five can count toward 25. For the final challenge, build three new features per map with the centre of one within 16 m of both others. You can visit the maps in any order.
+Start with a wooden shovel. Your first ride over each new feature earns **$30**. The required Opening Day contracts and event win pay **$520** in total, enough to buy the wooden axe and upgrade both tools to iron. The shop shows your current gear, the next tier and how much more you need. Prices are per upgrade.
+
+![The shop compares both wooden tools with their iron upgrades](docs/shop.jpg)
+
+| Tier | Shovel | Capacity | Axe | Chops per tree | Logs per tree |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wooden | Free | 3 | $100 after Opening Day | 3 | 4 |
+| Iron | $200 | 5 | $175 | 2 | 4 |
+| Steel | $400 | 8 | $325 | 2 | 5 |
+| Titanium | $700 | 10 | $550 | 1 | 5 |
+| Mythic | $1,050 | 12 | $850 | 1 | 7 |
+
+Each tier also speeds up digging, depositing and chopping. **Bike lift** ($450) returns you to your recorded start with **R**. **Power bucket** ($1,200) quadruples scoop volume and digs at Mythic speed. Toggle it in the shop.
+
+## God Mode
 
 After you solve the hidden trail puzzle once, a **God Mode** switch stays in the pause menu for that save slot. Each session starts with the switch off.
 
@@ -79,8 +93,6 @@ With **God Mode** on, choose **Summit Send** to practise big air. Coast down the
 
 With the full HUD, every bike jump shows horizontal distance, peak clearance above the terrain and airtime. The numbers update in flight and stay up for five seconds after landing. On Summit Send, you can always see your last jump and your personal best in each category while riding. Gold numbers mark new records. Only successful Summit Send landings update the records, saved locally in `user://summit-bests.cfg`.
 
-![Gravity Run with the speed-only HUD](docs/gravity.png)
-
 Your career progress, trails, harvested trees and inventory save locally. Only the current session keeps undo history and unfinished outlines. Finish or cancel an outline before switching maps. **Esc → Reset map** restores just the current map, including its trees and inventory. You can cancel at any of the five prompts. Resetting clears undo history and uncredited builds on that map. Earned unlocks and settings stay with you.
 
 <details>
@@ -98,7 +110,7 @@ The line uses the **Trail** setting. Skyline is a 100% tabletop at twice the sta
 
 ## Timber and tools
 
-1. On foot, press **2** for the axe. Aim at a trunk and hold **left mouse** for three chops. The tree falls away from you and adds four logs to your inventory. The distant trees beyond the boundary are scenery.
+1. Buy the wooden axe after Opening Day. On foot, press **2** to equip it. Aim at a trunk and hold **left mouse** until the tree falls. The logs go into your inventory. The distant trees beyond the boundary are scenery.
 2. Press **I** to check your logs and shovel load. Press **I** or **Esc** to close.
 3. Press **1** for the shovel and **B** for the drone. Pick a design and toggle **Wood**. The panel shows how many logs you have and how many the design needs. A compact kicker at 100% scale costs four logs. Faster lines need more timber. Bomb holes require digging.
 4. Press **Enter** to build the rideable timber surface immediately. **Z** undoes the build and refunds the logs. Keep other outlines clear of timber and standing trunks.

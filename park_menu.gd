@@ -4,7 +4,10 @@ const MINT := Color("8ce9bd")
 const GOLD := Color("ffd084")
 const PALE := Color("c1d8ce")
 const INK := Color("102c25")
-const TABS := ["Trail office","Guest riders","Contracts","Upgrades"]
+const Season = preload("res://season.gd")
+var selected_chapter := 0
+const Equipment = preload("res://equipment.gd")
+const TABS := ["Season","Trail office","Guest riders","Contracts","Shop"]
 var park
 var menu
 var header: Label
@@ -76,10 +79,13 @@ func paint(button: Button, selected: bool):
 func open():
 	menu.main.hide()
 	show()
-	page(0)
-	tabs[0].grab_focus()
+	selected_chapter = park.result_card.get("chapter",menu.career.stage)
+	var first := 1 if park.active else 0
+	page(first)
+	tabs[first].grab_focus()
 
 func close():
+	park.result_card = {}
 	hide()
 	menu.main.show()
 	menu.resume_button.grab_focus()
@@ -91,7 +97,7 @@ func page(index: int):
 		item.queue_free()
 	for i in tabs.size():
 		paint(tabs[i],i==index)
-		tabs[i].disabled = not park.allowed
+		tabs[i].disabled = not park.allowed or (i==0 and park.active)
 	header.text = "BIKE PARK    /    "+menu.MAPS[menu.current_map].split("   ")[0].to_upper()
 	balance.text = "%s    •    %d/36     •     $%d" % [park.rank_title(),park.data.stamps.size(),park.data.credits]
 	footer.text = park.message
@@ -101,10 +107,133 @@ func page(index: int):
 		footer.text = "Your trails, earnings and upgrades are saved."
 		return
 	match index:
-		0: office()
-		1: visitors()
-		2: contracts()
-		3: store()
+		0: season()
+		1: office()
+		2: visitors()
+		3: contracts()
+		4: store()
+
+func paragraph(parent, copy: String, tint := PALE, font := 17) -> Label:
+	var label := line(parent,copy,font,tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+func season():
+	var stage: int = menu.career.stage
+	var chapter := mini(3,selected_chapter)
+	var top := row(body)
+	var tour := VBoxContainer.new()
+	top.add_child(tour)
+	tour.add_theme_constant_override("separation",8)
+	var poster := preload("res://season_card.gd").new()
+	poster.custom_minimum_size = Vector2(300,137)
+	poster.clip_contents = true
+	poster.chapter = chapter
+	tour.add_child(poster)
+	for i in 4:
+		var award: String = ["","Silver","Gold"][park.data.medals[i]]
+		if award=="": award = "Open" if i<stage else ("Next" if i==stage else "Locked")
+		var caption := "    0%d    %s    /    %s" % [i+1,Season.NAME[i],award]
+		var item := action(tour,caption,view_chapter.bind(i),selected_chapter==i)
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.add_theme_font_size_override("font_size",16)
+		item.disabled = i>stage
+	var details := VBoxContainer.new()
+	top.add_child(details)
+	details.custom_minimum_size.x = 505
+	details.size_flags_horizontal = SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation",8)
+	if not park.result_card.is_empty():
+		podium(details)
+		return
+	if selected_chapter==4:
+		line(details,"THE LIFT IS OURS",25,GOLD)
+		paragraph(details,Season.ENDING[3],Color.WHITE)
+		line(details,"SANDBOX    /    %d of 36 contracts" % park.data.stamps.size(),19,MINT)
+		paragraph(details,"Revisit an event on the left to chase gold or take on the Park Cup on each map.")
+		action(details,"Keep riding",resume,true)
+		footer.text = "Every map is open. The two secret courses still require God Mode."
+		return
+	line(details,"%s    •    %s" % [Season.HOST[chapter],Season.VENUE[chapter]],15,GOLD)
+	paragraph(details,Season.STORY[chapter],Color.WHITE)
+	for task in Season.requirements(park,chapter):
+		var done: bool = task[2]>=task[3]
+		var goal := row(details)
+		line(goal,"✓" if done else "○",16,MINT if done else GOLD).custom_minimum_size.x = 18
+		line(goal,task[1],16,MINT if done else PALE).size_flags_horizontal = SIZE_EXPAND_FILL
+		line(goal,"%d / %d" % [task[2],task[3]],16,MINT if done else Color.WHITE)
+	var task := Season.task(park,chapter)
+	var hint: String = Season.TIP[chapter]
+	if task[0]==Season.Task.HOST:
+		hint = Season.RULE[chapter].replace("Jump",menu.controls.label("Jump"))
+		if chapter==3: hint = "Beat %.2f s to qualify. Zoe’s time is %.2f s." % [Season.deadline(park.route),park.route.pro]
+	elif task[0]==Season.Task.RECORD:
+		hint = "Ride from here. Press %s on the ground to set the finish at %d m or more." % [menu.controls.label("Park"),Season.LENGTH[chapter]]
+	elif task[0]==Season.Task.BUILD:
+		hint = "%s opens the build menu. " % menu.controls.label("Drone")+hint
+	paragraph(details,hint,PALE,15)
+	var buttons := row(details)
+	match task[0]:
+		Season.Task.TRAVEL:
+			action(buttons,"Travel to "+Season.VENUE[chapter],travel.bind(chapter),true)
+		Season.Task.BUILD:
+			action(buttons,"Back to the trail" if menu.bike_active else "Start building",resume,true)
+			if not menu.bike_active: action(buttons,"Bike garage",garage)
+		Season.Task.RECORD:
+			if park.route.is_empty(): action(buttons,"Record from here",start.bind(park.Mode.RECORD,0),true)
+			else: action(buttons,"Record a longer route",confirm,true)
+			action(buttons,"Move to start",resume)
+		Season.Task.GUEST:
+			action(buttons,"Ride with "+["Mia","Kai","Zoe"][Season.RIDER[chapter]],start.bind(park.Mode.GUEST,Season.RIDER[chapter]),true)
+			action(buttons,"Guest reports",page.bind(2))
+		Season.Task.CONTRACT:
+			action(buttons,"View contracts",page.bind(3),true)
+			action(buttons,"Timed lap",start.bind(park.Mode.RACE,0))
+		Season.Task.HOST:
+			action(buttons,"Host "+Season.NAME[chapter],host.bind(chapter),true)
+			action(buttons,"Practice lap",start.bind(park.Mode.RACE,0))
+	if chapter==stage:
+		footer.text = "Win    /    $%d   •   %s" % [Season.BONUS[chapter],Season.PRIZE[chapter]]
+	else:
+		footer.text = "Replay for gold    /    "+Season.GOLD[chapter]
+	if park.message!="": footer.text += "\n"+park.message
+
+func podium(details):
+	var card: Dictionary = park.result_card
+	var chapter: int = card.chapter
+	var rating: String = ["Try again","Silver","Gold"][card.medal]
+	line(details,"%s    /    %s" % [Season.NAME[chapter],rating],25,GOLD)
+	line(details,"%.2f s    •    %s" % [card.time,card.stat],17,MINT)
+	if card.medal==0:
+		paragraph(details,Season.RULE[chapter].replace("Jump",menu.controls.label("Jump")),Color.WHITE)
+		paragraph(details,Season.TIP[chapter])
+	else:
+		paragraph(details,Season.ENDING[chapter],Color.WHITE)
+		if card.promoted: paragraph(details,"Unlocked    /    "+Season.PRIZE[chapter],MINT)
+	if card.cash>0: line(details,"+$%d   •   Prize money and contracts" % card.cash,16,GOLD)
+	var actions := row(details)
+	action(actions,"Next chapter" if card.promoted and chapter<3 else "My park",view_chapter.bind(menu.career.stage),true)
+	action(actions,"Race again",host.bind(chapter))
+	action(actions,"Tool shop",page.bind(4))
+	footer.text = "Gold challenge    /    "+Season.GOLD[chapter]+"\nYour best medal stays in this save slot."
+
+func view_chapter(i: int):
+	selected_chapter = i
+	park.result_card = {}
+	park.message = ""
+	page(0)
+
+func travel(i: int):
+	close()
+	menu.visit(Season.MAP[i])
+
+func garage():
+	hide()
+	menu.open_garage()
+
+func host(i: int):
+	if park.begin(park.Mode.RACE,0,i): resume()
+	else: footer.text = park.message
 
 func office():
 	var route: Dictionary = park.route
@@ -155,7 +284,7 @@ func confirm():
 	line(body,"Replace the recorded line?",22,GOLD)
 	line(body,"Saving a new finish replaces this map’s gates, ghost and guest reports.\nYour builds, credits and contracts stay. Cancelling keeps the previous line.",17)
 	action(body,"Start new recording",start.bind(park.Mode.RECORD,0),true)
-	action(body,"Keep my route",page.bind(0))
+	action(body,"Keep my route",page.bind(1))
 
 func start(mode: int, profile: int):
 	if park.begin(mode,profile): resume()
@@ -167,7 +296,7 @@ func resume():
 
 func end():
 	park.cancel()
-	page(0)
+	view_chapter(menu.career.stage)
 
 func lift():
 	park.lift()
@@ -211,30 +340,76 @@ func contracts():
 	footer.text = "Automatic rewards on this map   •   Long route ≥ %d m   •   Jump and trick contracts count in timed laps." % park.long_run
 
 func store():
-	for i in park.SHOP.size():
-		var item: Array = park.SHOP[i]
-		var slot := row(body)
-		var details := VBoxContainer.new()
-		slot.add_child(details)
-		details.custom_minimum_size = Vector2(550,67)
-		line(details,item[0],19,MINT)
-		line(details,item[1],16,PALE)
-		if i==0 and park.owned(0):
-			action(slot,"Bucket on" if park.data.power else "Bucket off",toggle_power,park.data.power)
-		else:
-			var purchase := action(slot,"Owned" if park.owned(i) else "Buy    $%d" % item[2],buy.bind(i))
-			purchase.disabled = not park.eligible(i)
-	if footer.text=="": footer.text = "Leases open the next map early. You can still unlock maps by building and riding."
-	if park.active: footer.text = "Finish or end your current run before buying an upgrade."
+	var cards := row(body)
+	for item in [Equipment.Item.SHOVEL,Equipment.Item.AXE]:
+		var tier: int = park.data[Equipment.FIELDS[item]]
+		var next := mini(tier+1,Equipment.NAMES.size()-1)
+		var panel := PanelContainer.new()
+		panel.size_flags_horizontal = SIZE_EXPAND_FILL
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color("1b4038")
+		bg.set_corner_radius_all(10)
+		bg.set_content_margin_all(14)
+		panel.add_theme_stylebox_override("panel",bg)
+		cards.add_child(panel)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation",6)
+		panel.add_child(stack)
+		var heading := row(stack)
+		var badge := preload("res://tool_badge.gd").new()
+		badge.custom_minimum_size = Vector2(66,64)
+		badge.axe = item==Equipment.Item.AXE
+		badge.tint = Equipment.TINT[next]
+		heading.add_child(badge)
+		var names := VBoxContainer.new()
+		heading.add_child(names)
+		line(names,"NEXT TOOL" if next!=tier else "MAX TIER",13,PALE)
+		line(names,Equipment.name_for(item,next),23,Equipment.TINT[next])
+		var levels := row(stack)
+		for i in Equipment.NAMES.size():
+			var strip := ColorRect.new()
+			strip.size_flags_horizontal = SIZE_EXPAND_FILL
+			strip.custom_minimum_size.y = 5
+			strip.color = Equipment.TINT[i] if i<=tier else INK
+			strip.tooltip_text = Equipment.NAMES[i]+"    /    "+Equipment.stats(item,i)
+			levels.add_child(strip)
+		line(stack,Equipment.stats(item,next),18,Color.WHITE)
+		line(stack,"Now    /    "+Equipment.name_for(item,tier),15,Equipment.TINT[maxi(tier,0)])
+		line(stack,Equipment.stats(item,tier),15,PALE)
+		purchase(stack,item)
+	var utilities := row(body)
+	for item in [Equipment.Item.LIFT,Equipment.Item.BUCKET]:
+		var stack := VBoxContainer.new()
+		stack.size_flags_horizontal = SIZE_EXPAND_FILL
+		utilities.add_child(stack)
+		var lift_item: bool = item==Equipment.Item.LIFT
+		line(stack,"Bike lift    /    Return to the start" if lift_item else "Power bucket    /    4× volume, fast digging",16,MINT)
+		if not lift_item and park.data.bucket:
+			var toggle := action(stack,"Bucket on" if park.data.power else "Bucket off",toggle_power,park.data.power)
+			toggle.disabled = park.active
+		else: purchase(stack,item)
+	footer.text = "First ride on each new build    +$%d     •     Earn more from contracts and season events." % Equipment.FEE
+	if park.active: footer.text = "Finish or end your current run to use the shop."
+	elif "Paid $" in park.message: footer.text = park.message+"\n"+footer.text
+
+func purchase(parent, item: int):
+	var price := Equipment.price(park.data,item)
+	var text := "Buy    $%d" % price
+	if price==0: text = "Owned"
+	elif item==Equipment.Item.AXE and menu.career.stage==0: text = "Win Opening Day    /    $%d" % price
+	elif park.data.credits<price: text = "$%d    /    Need $%d more" % [price,price-park.data.credits]
+	var button := action(parent,text,buy.bind(item),park.eligible(item))
+	button.disabled = not park.eligible(item)
+	button.add_theme_color_override("font_disabled_color",PALE)
 
 func toggle_power():
 	park.data.power = not park.data.power
 	park.save()
-	page(3)
+	page(4)
 
 func buy(i: int):
 	park.buy(i)
-	page(3)
+	page(4)
 
 func draw_map(box: Control):
 	var r := Rect2(Vector2.ZERO,box.size)

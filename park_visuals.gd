@@ -1,5 +1,6 @@
 extends Node3D
 
+const Season = preload("res://season.gd")
 const Bike = preload("res://bike_model.gd")
 const MINT := Color("58efc1")
 const GOLD := Color("ffc455")
@@ -26,13 +27,32 @@ func post(parent, at: Vector3, size: Vector3, tint: Color):
 	parent.add_child(mesh)
 	mesh.position = at
 
-func gate(world, at: Vector3, direction: Vector3, caption: String, finish: bool):
+func gate(world, at: Vector3, direction: Vector3, caption: String, finish: bool, chapter := -1):
 	var arch := Node3D.new()
 	add_child(arch)
 	gates.append(arch)
 	arch.position = Vector3(at.x,world.elevation(at),at.z)
 	arch.rotation.y = atan2(-direction.x,-direction.z)
 	var colour := GOLD if finish else MINT
+	if chapter>=0:
+		var accent: Color = [MINT,Color("ff8460"),GOLD,Color("c3a5ff")][chapter]
+		if not finish: colour = accent
+		for side in [-1,1]:
+			if chapter==2:
+				var tx: float = side*Season.CENTRE
+				var ty: float = world.elevation(arch.to_global(Vector3(tx,0,0)))-arch.position.y
+				post(arch,Vector3(tx,ty+0.38,0),Vector3(0.045,0.88,0.045),INK)
+				post(arch,Vector3(tx+side*0.16,ty+0.7,0),Vector3(0.36,0.24,0.045),GOLD)
+			if finish:
+				# Chequered posts and club bunting flank the finish lane.
+				for n in 8:
+					post(arch,Vector3(side*3.2,1+n*0.4,0),Vector3(0.32,0.4,0.31),Color.WHITE if n%2 else INK)
+				post(arch,Vector3(side*5.7,3.45,0),Vector3(5,0.05,0.05),INK)
+				post(arch,Vector3(side*8.2,1.25,0),Vector3(0.08,4.6,0.08),INK)
+				for j in 8:
+					var flag := Vector3(side*(3.66+0.58*j),3.26,0)
+					post(arch,flag,Vector3(0.34,0.34,0.04),accent if j%2 else Color.WHITE)
+					arch.get_child(-1).rotation.z = PI/4
 	for sign_x in [-1,1]:
 		var x: float = 3.2*sign_x
 		var base_y: float = world.elevation(arch.to_global(Vector3(x,0,0)))-arch.position.y

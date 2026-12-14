@@ -95,7 +95,8 @@ func pose(world,dt: float):
 	segment(16,chest-Vector3.RIGHT*0.19,chest+Vector3.RIGHT*0.19,0.17,0.205)
 	var axe: bool = world.timber.equipped
 	var swing := sin(PI*clampf(world.cooldown/world.stroke_time,0,1))
-	if axe: swing = sin(PI*world.timber.swing/0.39)
+	if axe: swing = sin(PI*world.timber.swing/world.timber.swing_time)
+	pieces[14].material_override.albedo_color = world.timber.edge.albedo_color if axe else world.tools.metal.albedo_color
 	var grip := chest+Vector3(0.31,-0.38,-0.16)
 	var blade := grip+Vector3(0.21,-0.36-swing*0.38,-1.03+swing*0.14)
 	if axe: blade = grip+Vector3(0.12,0.48-swing*0.77,-0.58-swing*0.16)

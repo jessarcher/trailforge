@@ -1,34 +1,24 @@
 extends RefCounted
 
-const CAPACITY := [3,5,8,8,10]
+const Equipment = preload("res://equipment.gd")
 const DESIGN_COUNT := [5,8,25,25,25]
 const MAP_STAGE := [0,2,3]
-const TRAIL_GAP := 16.0
-const REWARDS := ["","Full Alpine Clearing  •  Axe  •  5 scoops  •  8 designs",
-	"Gumtree Ridge  •  8 scoops  •  All designs","Gravity Run  •  All maps",
-	"Sandbox  •  10 scoops  •  Faster shovel  •  One-hit axe"]
 var stage := 0
 var ridden := 0
 var built := 0
 var serial := 0
 var pending := {}
-var trails := [[],[],[]]
-var finished := [false,false,false]
+var local_rides := [0,0,0]
 var path := "user://trailforge-v1.save"
 var dirty := false
 var toast := ""
 var toast_time := 0.0
-var first_ride := 0.0
 var archived := {}
-var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"power":false}
+var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"power":false,
+	"shovel":0,"axe":-1,"medals":[0,0,0,0],"intro":false}
 
 func available(index: int) -> bool:
 	return index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]
-
-func unlock(level: int):
-	stage = level
-	announce(("Sandbox open!    " if stage==4 else "Unlocked    /    ")+REWARDS[stage],6.0)
-	dirty = true
 
 func announce(message: String, duration := 2.5):
 	toast = message
@@ -37,59 +27,29 @@ func announce(message: String, duration := 2.5):
 func complete(map: int, plan) -> int:
 	dirty = true
 	serial += 1
-	if stage<3:
-		built += 1
-		# Store a compact footprint, independent of the editor's undo stack.
-		pending[serial] = {"map":map,"center":plan.center,"forward":plan.forward,"size":plan.size,
-			"turn":plan.turn,"radius":plan.bend_radius,"distance":0.0}
-		if stage==0 and built==5:
-			announce("Five built!    Esc  →  Bike garage  →  Spawn and ride",5)
-	elif stage==3 and not finished[map]:
-		var point := Vector2(plan.center.x,plan.center.z)
-		for feature in trails[map]:
-			if feature.point.distance_to(point)<0.6: return serial
-		trails[map].append({"id":serial,"point":point})
-		if trail_length(map)>=3:
-			finished[map] = true
-			announce("Trail complete!    %d / 3 maps" % finished.count(true),4.0)
-			if finished.count(true)==3: unlock(4)
+	built += 1
+	# Store a compact footprint, independent of the editor's undo stack.
+	pending[serial] = {"map":map,"center":plan.center,"forward":plan.forward,"size":plan.size,
+		"turn":plan.turn,"radius":plan.bend_radius,"distance":0.0}
 	return serial
 
-# Any feature can be the middle of the final three-feature line.
-func trail_length(map: int) -> int:
-	if finished[map]: return 3
-	var longest := 0
-	for a in trails[map]:
-		var count := 1
-		for b in trails[map]:
-			if b.id!=a.id and b.point.distance_to(a.point)<=TRAIL_GAP: count += 1
-			if count>=3: return 3
-		longest = maxi(longest,count)
-	return longest
-
 func undo(map: int, id: int):
-	if pending.erase(id):
+	if pending.has(id) and pending[id].map==map:
+		pending.erase(id)
 		built -= 1
-		if built<5: first_ride = 0
-	if not finished[map]:
-		trails[map] = trails[map].filter(func(f): return f.id!=id)
-	dirty = true
+		dirty = true
 
 func reset_map(map: int):
 	for id in pending.keys():
 		if pending[id].map==map: undo(map,id)
-	trails[map] = []
 	dirty = true
 
 func ride(map: int, start: Vector3, end: Vector3):
-	if stage>=3: return
+	var fee := 0
 	var step := end-start
 	step.y = 0
 	var length := step.length()
 	if length<0.0001: return
-	if stage==0 and built>=5:
-		first_ride += length
-		if first_ride>=1.5: unlock(1)
 	# Sample the travelled line, including small features between frames.
 	var samples := ceili(length/0.14)
 	for id in pending.keys():
@@ -107,32 +67,12 @@ func ride(map: int, start: Vector3, end: Vector3):
 					pending.erase(id)
 					ridden += 1
 					dirty = true
-					if stage==1 and ridden>=25: unlock(2)
-					elif stage==2 and ridden>=100:
-						pending.clear()
-						unlock(3)
-						return
+					local_rides[map] += 1
+					fee += Equipment.FEE
 					break
-
-func goal(map: int) -> Array:
-	match stage:
-		0:
-			if built<5: return ["ALPINE STARTER","Finish %d more %s, then ride" % [5-built,"build" if built==4 else "builds"],built,5]
-			return ["FIVE BUILT","Esc  →  Bike garage  •  Pedal to unlock the clearing",5,5]
-		1,2:
-			var target := 25 if stage==1 else 100
-			var next := "Gumtree Ridge" if stage==1 else "Gravity Run"
-			return [next.to_upper(),"Build and ride %d more  •  %d waiting here" % [target-ridden,waiting(map)],ridden,target]
-		3:
-			var hint := "Trail done here  •  Esc  →  Choose map" if finished[map] else "New trail  •  %d / 3 nearby builds (within 16 m)" % trail_length(map)
-			return ["FINAL TRAILS",hint,finished.count(true),3]
-	return ["SANDBOX","All trails complete  •  Fast shovel and one-hit axe",3,3]
-
-func waiting(map: int) -> int:
-	var count := 0
-	for f in pending.values():
-		if f.map==map: count += 1
-	return count
+	if fee>0:
+		park.credits += fee
+		announce("First ride    •    +$%d    •    $%d in the tool shop" % [fee,park.credits])
 
 # Only modified tiles are stored. Untouched terrain is regenerated from the
 # fixed seed. Avoid serialising editor nodes or any executable objects.
@@ -180,10 +120,19 @@ func load_game() -> int:
 	ridden = data.ridden
 	serial = data.serial
 	pending = data.pending
-	finished = data.finished
-	trails = data.trails
+	# Slots from the original career only tracked the total. Credit rides
+	# where the venue is known, and any completed legacy final trails.
+	local_rides = data.get("local_rides",[ridden if stage<=1 else 0,0,0])
+	if not data.has("local_rides"):
+		for i in 3:
+			if data.get("finished",[false,false,false])[i]: local_rides[i] = maxi(3,local_rides[i])
 	archived = data.maps
-	park.merge(data.get("park",{}),true)
+	var saved: Dictionary = data.get("park",{})
+	park.merge(saved,true)
+	# Grandfather equipment from careers where land unlocked the tools.
+	if not saved.has("shovel"):
+		park.shovel = [0,1,2,2,3][stage]
+		park.axe = [-1,0,0,0,3][stage]
 	return data.map if available(data.map) else 0
 
 func save(world):
@@ -192,7 +141,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"pending":pending,"trails":trails,"finished":finished,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
+			"pending":pending,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:

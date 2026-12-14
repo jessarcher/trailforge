@@ -1,6 +1,11 @@
 extends Node
 
 enum Mode { IDLE, RECORD, RACE, GUEST }
+const Season = preload("res://season.gd")
+var headliner := -1
+var bells := 0
+var result_card := {}
+var chime := AudioStreamPlayer.new()
 const GUESTS := ["Mia   /   Learner","Kai   /   Local","Zoe   /   Pro"]
 const PACES := [7.5,11.5,16.5]
 const MIN_RUN := 20.0
@@ -18,11 +23,7 @@ const JOBS := [
 	["Pro inspection","Zoe finishes a long route",240],
 	["Full circle","Land a 360° or bigger spin in a lap",300],
 	["Park Cup","Beat Zoe on a long route after 7 contracts",500]]
-const SHOP := [
-	["Power bucket","Four times the scoop volume and faster digging",350],
-	["Bike lift","Instant ride back to your recorded start",450],
-	["Gumtree lease","Full clearing + 5 contracts",550],
-	["Gravity lease","Gumtree + 12 contracts",1000]]
+const Equipment = preload("res://equipment.gd")
 const Ride = preload("res://ride.gd")
 var world
 var visuals := preload("res://park_visuals.gd").new()
@@ -65,6 +66,10 @@ var bucket: bool:
 func setup(game):
 	world = game
 	add_child(visuals)
+	add_child(chime)
+	chime.process_mode = Node.PROCESS_MODE_ALWAYS
+	chime.volume_db = -11
+	chime.stream = Season.bell_sound()
 	world.bike.jump_landed.connect(landed)
 	world.bike.spin_landed.connect(func(degrees):
 		if mode==Mode.RACE and degrees>=360: spun = true)
@@ -72,10 +77,11 @@ func setup(game):
 func has(job: int) -> bool:
 	return data.stamps.has(world.map_id*JOBS.size()+job)
 
-func count() -> int:
+func count(map := -1) -> int:
+	if map<0: map = world.map_id
 	var total := 0
 	for i in JOBS.size():
-		if has(i): total += 1
+		if data.stamps.has(map*JOBS.size()+i): total += 1
 	return total
 
 func rank_title() -> String:
@@ -93,25 +99,24 @@ func award(job: int):
 	cash_earned += pay
 	data.credits += pay
 
-func owned(i: int) -> bool:
-	return [data.bucket,data.lift,world.career.stage>=2,world.career.stage>=3][i]
+func eligible(item: int) -> bool:
+	if item<0 or item>=Equipment.FIELDS.size() or not allowed or active: return false
+	if item==Equipment.Item.AXE and world.career.stage==0: return false
+	var cost := Equipment.price(data,item)
+	return cost>0 and data.credits>=cost
 
-func eligible(i: int) -> bool:
-	if not allowed or owned(i) or active or data.credits<SHOP[i][2]: return false
-	if i==2: return world.career.stage>=1 and data.stamps.size()>=5
-	if i==3: return world.career.stage>=2 and data.stamps.size()>=12
-	return true
-
-func buy(i: int):
-	if not eligible(i): return
-	data.credits -= SHOP[i][2]
-	match i:
-		0:
-			data.bucket = true
-			data.power = true
-		1: data.lift = true
-		_: world.career.unlock(i)
-	message = SHOP[i][0]+" unlocked"
+func buy(item: int):
+	if not eligible(item): return
+	var cost := Equipment.price(data,item)
+	var tier := Equipment.next(data,item)
+	data.credits -= cost
+	if item>=Equipment.Item.LIFT:
+		data[Equipment.FIELDS[item]] = true
+		if item==Equipment.Item.BUCKET: data.power = true
+	else:
+		data[Equipment.FIELDS[item]] = tier
+	world.refresh_tools()
+	message = "%s    •    Paid $%d    •    $%d left" % [Equipment.name_for(item,tier),cost,data.credits]
 	save()
 
 func save():
@@ -126,8 +131,10 @@ func landed(result: Vector3):
 func cancel():
 	if not active: return
 	mode = Mode.IDLE
+	headliner = -1
 	if guest:
 		guest.free()
+		guest = null
 		if world.pause_menu.bike_active:
 			world.bike.show()
 			world.bike.chase.make_current()
@@ -140,6 +147,8 @@ func cancel():
 
 func reset_map():
 	cancel()
+	world.progress.last = []
+	result_card = {}
 	if not world.course:
 		data.routes.erase(world.map_id)
 		world.career.dirty = true
@@ -161,7 +170,12 @@ func lift():
 	spawn_at(route.points[0],route.yaw)
 	world.career.announce("Bike lift    •    Back at the start")
 
-func begin(which: int, visitor := 0) -> bool:
+func ready_for(chapter: int) -> bool:
+	if not allowed or chapter<0 or chapter>=Season.NAME.size() or chapter>world.career.stage: return false
+	return Season.task(self,chapter)[0]==Season.Task.HOST
+
+func begin(which: int, visitor := 0, chapter := -1) -> bool:
+	if chapter!=-1 and (which!=Mode.RACE or not ready_for(chapter)): return false
 	if not allowed or active or (which!=Mode.RECORD and route.is_empty()): return false
 	var bike = world.bike
 	var at: Vector3 = bike.position if bike.visible else world.eye.position
@@ -189,6 +203,9 @@ func begin(which: int, visitor := 0) -> bool:
 	else:
 		spawn_at(at,yaw)
 	mode = which
+	headliner = chapter
+	result_card = {}
+	bells = 0
 	world.career.toast_time = 0
 	message = ""
 	elapsed = 0
@@ -216,7 +233,8 @@ func begin(which: int, visitor := 0) -> bool:
 			var k := gates[i]
 			var p: Vector3 = route.points[k]
 			var finish := i==gates.size()-1
-			visuals.gate(world,p,p-route.points[k-1],"FINISH" if finish else str(i+1),finish)
+			var banner: String = Season.NAME[chapter].to_upper() if chapter>=0 else "FINISH"
+			visuals.gate(world,p,p-route.points[k-1],banner if finish else str(i+1),finish,chapter)
 		visuals.mark(0)
 		if mode==Mode.RACE and show_ghost:
 			var trace: Dictionary = route.get("best",route)
@@ -281,7 +299,36 @@ func finish_lap():
 	if improved: route.best = trial
 	var result := "New best" if improved else "Finish"
 	if cup: result = "Park Cup won!"
-	complete("%s    %.2f s    •    %+.2f s    •    %d jumps" % [result,elapsed,elapsed-previous,jumps])
+	if headliner>=0:
+		finish_chapter()
+	else:
+		complete("%s    %.2f s    •    %+.2f s    •    %d jumps" % [result,elapsed,elapsed-previous,jumps])
+
+# Only a hosted, completed event can award land. Practice laps, contracts
+# and replays of earlier chapters can never advance the active chapter.
+func finish_chapter():
+	var chapter := headliner
+	if not ready_for(chapter) or mode!=Mode.RACE or gate_index!=gates.size():
+		fail("Event incomplete")
+		return
+	var medal := Season.medal(self)
+	var promoted: bool = medal>0 and chapter==world.career.stage
+	if promoted:
+		world.career.stage += 1
+		cash_earned += Season.BONUS[chapter]
+		data.credits += Season.BONUS[chapter]
+		world.career.dirty = true
+		world.change_access(false)
+	data.medals[chapter] = maxi(medal,data.medals[chapter])
+	var caption: String = ["Try again","Silver","Gold"][medal]
+	result_card = {"chapter":chapter,"medal":medal,"promoted":promoted,"time":elapsed,
+		"cash":cash_earned,"stat":Season.challenge(self)}
+	if medal>0:
+		chime.pitch_scale = 1.45
+		chime.play()
+	complete("%s   •   %s   •   %.2f s" % [Season.NAME[chapter],caption,elapsed])
+	world.pause_menu.open()
+	world.pause_menu.park_menu.open()
 
 func guest_report(success: bool, reason := ""):
 	var note := reason
@@ -290,10 +337,12 @@ func guest_report(success: bool, reason := ""):
 		match profile:
 			0:
 				if biggest<=0.5:
+					route.green = true
 					award(2)
 					note = "Smooth enough for beginners."
 				else: note = "%.2f s in the air! Flatten the lip or add a bypass." % biggest
 			1:
+				route.local = true
 				award(4)
 				note = "Hit %d km/h at %d m. Try a jump there." % [highest_speed*3.6,fastest_at] if jumps==0 else "Landed %d jumps. Loved the airtime!" % jumps
 			2:
@@ -362,7 +411,14 @@ func step(dt: float):
 		forward = forward.normalized()
 		var old: float = (last_position-goal).dot(forward)
 		var now: float = (rider.position-goal).dot(forward)
-		if old<=0 and now>=0 and now>old and horizontal(last_position.lerp(rider.position,-old/(now-old)),goal)<=3.2:
+		var offset := INF
+		if old<=0 and now>=0 and now>old:
+			offset = horizontal(last_position.lerp(rider.position,-old/(now-old)),goal)
+		if offset<=3.2:
+			if headliner==2 and offset<=Season.CENTRE:
+				bells += 1
+				chime.pitch_scale = 1+0.06*(bells%5)
+				chime.play()
 			if mode==Mode.RACE:
 				trial.splits.append(elapsed)
 				split = "    %+.2f s" % (elapsed-route.get("best",route).splits[gate_index])
@@ -385,6 +441,11 @@ func goal() -> Array:
 	var clock := "%.2f s" % elapsed
 	if countdown>0: clock = "Ready    %d" % ceili(countdown)
 	if mode==Mode.RECORD:
-		return ["MARK TRAIL",clock+"    •    "+world.controls.label("Park")+" to finish",int(distance),maxi(20,int(distance))]
+		var target := int(MIN_RUN)
+		var stage: int = world.career.stage
+		if stage<4 and Season.MAP[stage]==world.map_id: target = Season.LENGTH[stage]
+		return ["MARK TRAIL",clock+"    •    "+world.controls.label("Park")+" to finish",int(distance),target]
+	if headliner>=0:
+		return [Season.NAME[headliner].to_upper(),clock+"    •    "+Season.challenge(self),gate_index,gates.size()]
 	var title: String = GUESTS[profile] if mode==Mode.GUEST else "TIME TRIAL"
 	return [title,clock+split+"    •    Gates",gate_index,gates.size()]
