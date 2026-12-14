@@ -73,7 +73,7 @@ func setup(world):
 	pace.position = Vector2(716,16)
 	pace.custom_minimum_size = Vector2(270,38)
 	pace.focus_mode = Control.FOCUS_NONE
-	for option in ["Fast   •   ~70 km/h","Trail   •   ~45 km/h","Compact   •   low speed"]:
+	for option in ["Flow   •   40 km/h + hop","Trail   •   roll at 45 km/h","Compact   •   low speed"]:
 		pace.add_item(option)
 	pace.item_selected.connect(game.resize_preview)
 	add_child(pace)
@@ -287,8 +287,8 @@ func refresh(plan: Plan):
 	game.merge_button.visible = (plan.overlaps or plan.extend_from>=0) and plan.kind!=Plan.HOLE
 	wood.visible = game.level()>0 and plan.kind!=Plan.HOLE
 	var timber_build := wood.visible and wood.button_pressed
-	wood.text = "Wood    •    %d / %d logs" % [game.timber.logs,plan.log_cost()]
-	if game.pause_menu.god_mode: wood.text = "Wood   •   Unlimited"
+	wood.text = "%s   •   %d / %d logs" % [game.decks.species,game.timber.logs,plan.log_cost()]
+	if game.pause_menu.god_mode: wood.text = game.decks.species+"   •   Unlimited"
 	place.text = "Build   [Enter]" if timber_build else "Outline   [Enter]"
 	place.disabled = not plan.valid or game.blocked or plan.touches_wood or (timber_build and not game.pause_menu.god_mode and game.timber.logs<plan.log_cost())
 	var volume: float = plan.remaining(game.heights)
@@ -312,6 +312,7 @@ func refresh(plan: Plan):
 	if plan.extend_from>=0:
 		info.text = ("Matching berm    /    Fill and pack to join the bank" if plan.merge else "Matching berm    /    M   Join bank") + "    •    "+soil
 	if game.blocked: info.text = "Tree in the way. Move the outline or cut the tree with the axe."
+	if game.grounds.obstruction: info.text = "Rock in the way. Move the outline or equip the pickaxe (4) to break it."
 	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."
 	info.text += "\nWASD   Fly     Space / Ctrl   Up / down     Shift   Fast     Right drag   Look     Wheel   Fly closer / back"
@@ -502,6 +503,7 @@ func draw_surface(plan: Plan):
 			for v in [last[col-1],last[col],strip[col],strip[col],strip[col-1],last[col-1]]:
 				var h: float = (v.y-game.elevation(v,game.original))/plan.size.y
 				var tint := Color("084e5ea0").lerp(Color("48e5e5c8"),clampf(h,0,1))
+				if wood.visible and wood.button_pressed: tint = Color(game.decks.plank,0.77)
 				if plan.kind==Plan.HOLE: tint = Color("64d9dbc8").lerp(Color("0d344dc0"),clampf(-h,0,1))
 				ghost.surface_set_color(tint if plan.valid and not game.blocked and not plan.touches_wood else Color("dc5941a0"))
 				ghost.surface_add_vertex(v)

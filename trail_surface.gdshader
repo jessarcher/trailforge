@@ -2,6 +2,11 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D cut_map : filter_linear, repeat_disable;
+uniform float saturation;
+uniform float snow;
+uniform float rain;
+uniform bool rainforest;
 varying vec3 ground;
 varying float dirt;
 
@@ -36,8 +41,14 @@ vec3 aggregate(vec2 p, float footprint) {
 void fragment() {
 	vec2 uv = ground.xz + ground.y*vec2(0.31, -0.26);
 	float mottling = texture(grain, uv*0.21).r;
-	vec3 base = COLOR.rgb * mix(0.69,1.0,mottling);
-	float mask = smoothstep(0.28,0.75,dirt);
+	float patchiness = texture(grain,uv*0.032).r;
+	float blades = texture(grain,uv*vec2(1.29,0.77)).r;
+	float grit = texture(grain,uv*4.3).r - 0.5;
+	vec3 base = COLOR.rgb * (0.27+0.38*mottling+0.46*patchiness+0.26*blades+0.19*grit);
+	base += vec3(0.10,0.055,0.013)*smoothstep(0.58,0.78,patchiness);
+	float mown = texture(cut_map,ground.xz/256.+0.5).r;
+	base = mix(base,base*vec3(0.78,0.82,0.68)+vec3(0.026,0.031,0.007),mown);
+	float mask = smoothstep(0.22,0.76,dirt+(blades-0.5)*0.28);
 	vec3 face = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	if (dot(face,NORMAL)<0.0) { face = -face; }
 	float footprint = max(length(dFdx(ground)), length(dFdy(ground)));
@@ -48,10 +59,10 @@ void fragment() {
 		vec3 stones = aggregate(plane*25.0,footprint*25.0);
 		vec3 chips = aggregate(mat2(vec2(0.6,-0.8),vec2(0.8,0.6))*plane*39.0,footprint*39.0);
 		vec3 sand = aggregate(mat2(vec2(0.8,0.6), vec2(-0.6,0.8))*plane*72.0,footprint*72.0);
-		float grit = texture(grain,uv*4.3).r - 0.5;
 		float fines = texture(grain,uv*1.14).r - 0.5;
 		vec3 clay = COLOR.rgb*(0.85 + (mottling-0.5)*0.15 + grit*0.18 + fines*0.14);
 		clay += vec3(0.28,0.265,0.245)*(stones.x + 0.76*chips.x + 0.63*sand.x);
+		if (rainforest) { clay *= vec3(0.65,0.58,0.56); }
 		base = mix(base,clay,mask);
 		// Emphasise creases while keeping the riding surface smooth.
 		float crease = smoothstep(0.012,0.18,1.0-dot(face,NORMAL));
@@ -75,5 +86,24 @@ void fragment() {
 		base = mix(timber,vec3(0.23,0.22,0.2),1.0-smoothstep(0.006,0.011+min(0.006,footprint),nail));
 		ROUGHNESS = 0.78;
 	}
+	// The low spots keep their sheen longer. Only shallow ground can pool.
+	float up = max(0.,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
+	float wet = saturation*(0.77+0.23*blades);
+	float pools = smoothstep(0.52,0.62,patchiness*0.7+mottling*0.3)
+		*smoothstep(0.92,0.995,up)*wet;
+	base *= 1.0-wet*0.26;
+	ROUGHNESS = mix(ROUGHNESS,0.38,wet);
+	ROUGHNESS = mix(ROUGHNESS,0.13,pools);
+	if (rain>0.01 && footprint<0.04) {
+		vec2 point = ground.xz*2.8;
+		vec3 cell = seed_at(floor(point));
+		vec2 delta = fract(point)-0.5-(cell.xy-0.5)*0.47;
+		float phase = fract(TIME*1.67+cell.z*19.);
+		float ripple = sin((length(delta)-phase*0.29)*140.)*(1.-phase)
+			*(1.-smoothstep(0.0,0.07,abs(length(delta)-phase*0.29)));
+		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(delta.x,0.,delta.y)*ripple*rain*(pools+0.25));
+	}
+	float frost = snow*smoothstep(0.52,0.96,up)*(0.4+0.58*mottling);
+	base = mix(base,vec3(0.85,0.9,0.95),frost*(1.0-0.65*mask));
 	ALBEDO = max(base,vec3(0.0));
 }

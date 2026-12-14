@@ -565,7 +565,7 @@ func check_drone(game) -> bool:
 	game.pause_menu.set_god_mode(false)
 	key(game,KEY_B)
 	if not game.choosing or not game.drone.camera.current or game.shovel.visible: return false
-	if not game.worker.details.visible or game.drone.camera.projection!=Camera3D.PROJECTION_PERSPECTIVE: return false
+	if not game.worker.external or game.drone.camera.projection!=Camera3D.PROJECTION_PERSPECTIVE: return false
 	var camera_start: Vector3 = game.drone.camera.position
 	var anchor_start: Vector3 = game.anchor
 	var scroll := InputEventMouseButton.new()
@@ -635,7 +635,7 @@ func check_drone(game) -> bool:
 	game.drone.adjust("↶ Left")
 	if not is_equal_approx(game.heading,PI/12): return false
 	key(game,KEY_ESCAPE)
-	if not game.eye.current or not game.shovel.visible or game.drone.visible or game.worker.details.visible: return false
+	if not game.eye.current or not game.shovel.visible or game.drone.visible or game.worker.external: return false
 	key(game,KEY_B)
 	key(game,KEY_8)
 	var centre: Vector3 = game.anchor
@@ -874,7 +874,19 @@ func check_physics19(game) -> bool:
 		bike.reset_motion(hill)
 		bike.advance(hill,7,0,0,false)
 		print("Coasting on 39% grade, bike ",index,"   ",snappedf(3.6*bike.speed,0.1)," km/h")
-		if bike.crashed or bike.speed<=16 or bike.gyro<0.1: return false
+		if bike.crashed or not (bike.speed*3.6>50 and bike.speed*3.6<63) or bike.gyro<0.1: return false
+	# Full effort should settle around 40 km/h on the starter hill. 70
+	# is reserved for a very steep drop, with no artificial speed limit.
+	for grade in [0.072,0.39,0.55]:
+		hill.grade = grade
+		bike.position = Vector3.ZERO
+		bike.reset_motion(hill)
+		bike.advance(hill,12,1,0,false)
+		var kmh: float = bike.speed*3.6
+		print("Pedalling on ",grade*100,"% grade: ",snappedf(kmh,0.1)," km/h")
+		if grade==0.072 and (kmh<37 or kmh>43): return false
+		if grade==0.39 and (kmh<58 or kmh>=70): return false
+		if grade==0.55 and kmh<70: return false
 	hill.grade = 0
 	var stopping := 0.0
 	for grip in [0.65,1.14]:
@@ -956,7 +968,7 @@ func check_forestry(game) -> bool:
 	game.stop_ride()
 	var neighbour: Vector3 = timber.trunks[100].position
 	game.switch_map(2)
-	if timber.logs or not game.planks.is_empty() or game.eye.position.z<80 or game.grade<0.33: return false
+	if not game.decks.structures.is_empty() or timber.logs or not game.planks.is_empty() or game.eye.position.z<80 or game.grade<0.33: return false
 	var trunk: Vector3 = timber.trunks[0].position
 	game.begin_design(trunk)
 	if not game.blocked or not game.drone.place.disabled: return false
@@ -971,9 +983,9 @@ func check_forestry(game) -> bool:
 	if not bike.crashed or bike.reason!="Tree strike": return false
 	game.switch_map(1)
 	if not timber.trunks[100].position.is_equal_approx(neighbour): return false
-	if game.elevation(p)!=deck or timber.trunks[0].visible or not game.planks.size(): return false
+	if game.decks.structures.is_empty() or game.elevation(p)!=deck or timber.trunks[0].visible or not game.planks.size(): return false
 	key(game,KEY_Z)
-	if timber.logs!=4 or not game.planks.is_empty() or game.elevation(p)>=deck: return false
+	if not game.decks.structures.is_empty() or timber.logs!=4 or not game.planks.is_empty() or game.elevation(p)>=deck: return false
 	game.reset_map()
 	if timber.logs or not timber.trunks[0].visible: return false
 	return true
@@ -993,6 +1005,13 @@ func check_fit(game) -> bool:
 				menu.size_choice.select(fit)
 				menu.size_choice.item_selected.emit(fit)
 				var model = menu.preview.bike
+				game.worker.pose(game,0)
+				var walking = game.worker.body
+				if walking.rider_id!=person or walking.fit!=fit or is_instance_valid(walking.braid)!=(person==1): return false
+				if not is_equal_approx(walking.scale.y,model.stature*model.factor): return false
+				if walking.head.get_parent()!=walking or model.head.get_parent()!=model.rider: return false
+				if walking.prints[0].get_shader_parameter("pattern_offset")!=person*0.5: return false
+				if walking.jersey.albedo_color!=model.jersey.albedo_color or walking.trim.albedo_color!=model.trim.albedo_color: return false
 				if model.rider_id!=person or model.fit!=fit or model.spec!=model.BIKES[index]: return false
 				if not is_equal_approx(2*model.radius*model.factor,model.spec.wheel*0.0254): return false
 				if model.half_base<=previous: return false
@@ -1017,7 +1036,14 @@ func check_fit(game) -> bool:
 	menu.start_ride()
 	var active = game.bike.model
 	if active.fit!=2 or active.rider_id!=1 or not is_equal_approx(game.bike.axle,active.half_base*active.factor): return false
+	if game.worker.visible: return false
 	game.stop_ride()
+	if not game.worker.visible or game.worker.body.rider_id!=active.rider_id: return false
+	for external in [true,false]:
+		game.worker.set_external(external)
+		for part in game.worker.parts:
+			var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if external else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			if part.cast_shadow!=mode: return false
 	return true
 
 func check_straight_and_landing(game) -> bool:
@@ -1324,6 +1350,7 @@ func ride_switchback(game) -> bool:
 	var brake := false
 	var airtime := 0.0
 	var landings := 0
+	var jump := 0
 	for frame in 60*90:
 		var local: Vector2 = course.locate(bike.position)
 		var s := local.x
@@ -1340,6 +1367,12 @@ func ride_switchback(game) -> bool:
 		if bike.on_ground:
 			pedaling = target>0 and bike.speed<target+(0.4 if pedaling else -0.4)
 			brake = bike.speed>14 and (s>124 and s<140 or s>308 and s<325 or s>493 and s<511)
+		if jump<course.jump_marks.size():
+			var to_lip: float = course.jump_marks[jump][0]-s
+			if to_lip<3.2 and not bike.charging: bike.begin_hop()
+			if to_lip<0.6:
+				bike.release_hop()
+				jump += 1
 		bike.advance(game,1.0/60,float(pedaling),steer,brake)
 		if bike.on_ground and airtime>0.5: landings+=1
 		airtime = bike.air_time
@@ -1355,6 +1388,7 @@ func check_fast_jumps(game) -> bool:
 		game.reset_map()
 		game.timber.bins.clear() # Test a cleared run-in.
 		game.start_ride(0,game.pause_menu.bike_colours())
+		if map==0 and not check_flow_hop(game): return false
 		for kind in [2,6,8,9,10,15,16,17]:
 			for factor in ([0.45,1.0,2.0] if kind==2 and map==0 else [1.0]):
 				game.heights = game.original.duplicate()
@@ -1374,7 +1408,9 @@ func check_fast_jumps(game) -> bool:
 					if touchdown<0 and bike.on_ground and air>0.18:
 						touchdown = design.trail_coords(bike.position-design.center).y
 					if -bike.position.z>design.size.z*0.5+6: break
-				if touchdown<0.59 or touchdown>1 or bike.speed<12 or -bike.position.z<design.size.z*0.5+6:
+				# The step-up catch begins earlier than the double.
+				var catch_start := 0.53 if kind==6 else 0.59
+				if touchdown<catch_start or touchdown>1 or bike.speed<12 or -bike.position.z<design.size.z*0.5+6:
 					print("Failed landing on map ",map," / ",game.JumpPlan.NAMES[kind]," at ",touchdown)
 					return false
 	return true
@@ -1639,3 +1675,32 @@ func check_park(game) -> bool:
 	game.reset_map()
 	if not park.route.builds.is_empty() or not park.has(6): return false
 	return separate
+
+# At trail speed a passive roll lands on the table. Pump and release
+# before the crest to reach the downslope. Keep the same approach speed.
+func check_flow_hop(game) -> bool:
+	var b = game.bike
+	var plan = game.JumpPlan.new(game,Vector3.ZERO,0,2)
+	plan.finish(game)
+	for hop in [false,true]:
+		b.yaw = 0
+		b.position = plan.trail_point(0,0)+Vector3.BACK*6
+		b.reset_motion(game)
+		b.speed = 40./3.6
+		b.lift = b.speed*tan(b.pitch)
+		var touchdown := -1.0
+		for frame in 360:
+			var t: float = plan.trail_coords(b.position-plan.center).y
+			var lip: float = (0.36-t)*plan.size.z
+			if hop and lip<4.55 and lip>0.45 and not b.charging: b.begin_hop()
+			if hop and lip<=0.45 and b.charging: b.release_hop()
+			var previous: float = b.air_time
+			b.advance(game,1./120.,0.3,0,false)
+			if b.crashed: return false
+			if b.on_ground and previous>0.085:
+				touchdown = t
+				break
+		print("40 km/h tabletop, hop ",hop," landed at ",snappedf(touchdown,0.01))
+		if hop and (touchdown<0.64 or touchdown>1.): return false
+		if not hop and (touchdown<0.36 or touchdown>=0.64): return false
+	return true

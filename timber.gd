@@ -3,7 +3,10 @@ extends Node3D
 const Equipment = preload("res://equipment.gd")
 var edge := StandardMaterial3D.new()
 var swing_time: float:
-	get: return Equipment.SWING[maxi(0,game.axe_tier)]
+	get:
+		if extra==Equipment.Item.CUTTER: return Equipment.CUT_TIME[maxi(0,tier(extra))]
+		if extra==Equipment.Item.PICK: return Equipment.SWING[maxi(0,tier(extra))]
+		return Equipment.SWING[maxi(0,game.axe_tier)]
 var trunks: Array[MeshInstance3D] = []
 var hits := {}
 var felled := {}
@@ -17,6 +20,12 @@ var slots: Array[Label] = []
 var reticle := Label.new()
 var equipped := false
 var swing := 0.0
+var extra := -1
+var blade := Node3D.new()
+var pick := Node3D.new()
+var cutter := Node3D.new()
+var rotor := Node3D.new()
+var finish := StandardMaterial3D.new()
 
 func setup(world):
 	game = world
@@ -36,10 +45,14 @@ func setup(world):
 	head.position = Vector3(-0.047,0.264,0)
 	head.material_override = edge
 	axe.add_child(head)
+	axe.add_child(blade)
+	for child in axe.get_children():
+		if child!=blade: child.reparent(blade,false)
+	setup_extra()
 	axe.hide()
 	game.add_child(bar)
 	bar.add_theme_constant_override("separation",5)
-	for text in ["1   Shovel","2   Axe","I   Logs"]:
+	for text in ["1   Shovel","2   Axe","I   Logs","3   Cutter","4   Pickaxe"]:
 		var slot := Label.new()
 		var bg := StyleBoxFlat.new()
 		bg.set_corner_radius_all(7)
@@ -51,6 +64,7 @@ func setup(world):
 		slot.custom_minimum_size.x = 104
 		slots.append(slot)
 		bar.add_child(slot)
+	bar.move_child(slots[2],4)
 	game.add_child(reticle)
 	reticle.add_theme_font_size_override("font_size",24)
 	reticle.add_theme_constant_override("outline_size",5)
@@ -119,6 +133,7 @@ func plant(removed: Dictionary):
 			bins[key].append(i)
 	felled = removed
 	for i in felled: trunks[i].hide()
+	game.grounds.reset()
 
 func bin_at(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/6),floori(p.z/6))
@@ -131,7 +146,7 @@ func nearby(p: Vector3, radius: float, planting := false) -> int:
 			var key := Vector2i(x,z)
 			if not bins.has(key): continue
 			for i in bins[key]:
-				if felled.has(i): continue
+				if not planting and felled.has(i): continue
 				var d: Vector3 = p-trunks[i].position
 				if (planting or d.y<6) and d.x*d.x+d.z*d.z<radius*radius: return i
 	return -1
@@ -142,8 +157,16 @@ func obstructs(plan) -> bool:
 		if not felled.has(i) and plan.contains(trunks[i].position): return true
 	return false
 
-func equip(use_axe: bool):
-	equipped = use_axe and game.axe_tier>=0
+func equip(use_axe: bool, tool := -1):
+	extra = tool
+	swing = 0
+	target = -1
+	axe.rotation = Vector3(-0.66,0.25,-0.34)
+	blade.visible = extra<0
+	pick.visible = extra==Equipment.Item.PICK
+	cutter.visible = extra==Equipment.Item.CUTTER
+	equipped = extra>=0 or (use_axe and game.axe_tier>=0)
+	refresh_equipment()
 	game.shovel.visible = not equipped and not game.bike.visible and not game.choosing
 	axe.visible = equipped and not game.bike.visible and not game.choosing
 	game.buffered = 0
@@ -159,8 +182,13 @@ func update_bar(visible_hud: bool, size: Vector2):
 	bar.visible = visible_hud and not game.bike.visible and not game.choosing
 	bar.position = Vector2((size.x-bar.size.x)/2,size.y-113)
 	slots[2].text = "I   Logs   ∞" if game.pause_menu.god_mode else "I   Logs   %d" % logs
-	for i in 2:
-		var active := i==int(equipped)
+	for item in [Equipment.Item.CUTTER,Equipment.Item.PICK]:
+		var slot: Label = slots[item-1]
+		slot.visible = tier(item)>=0
+		slot.text = str(item-1)+"   "+Equipment.name_for(item,tier(item))
+	var selected := extra-1 if extra>=0 else int(equipped)
+	for i in [0,1,3,4]:
+		var active: bool = i==selected
 		slots[i].get_theme_stylebox("normal").bg_color = Color("ffcd7f") if active else Color("142b26ec")
 		slots[i].add_theme_color_override("font_color",Color("142b26") if active else Color.WHITE)
 	reticle.position = (size-reticle.size)/2
@@ -205,7 +233,7 @@ func chop(i: int):
 	felled[i] = true
 	var amount: int = 8 if game.resort.yard.vehicle==2 else Equipment.LOGS[game.axe_tier]
 	logs += amount
-	game.notice = "+%d logs    •    %d in inventory" % [amount,logs]
+	game.notice = "+%d %s logs    •    %d in inventory" % [amount,game.decks.species,logs]
 	game.notice_time = 2.3
 	var rest := tree.basis
 	var axis := Vector3.UP.cross(away).normalized()
@@ -219,3 +247,77 @@ func chop(i: int):
 	fall.tween_interval(0.55)
 	fall.tween_property(tree,"scale",Vector3.ONE*0.01,0.32)
 	fall.tween_callback(tree.hide)
+
+func tier(item: int) -> int:
+	return 4 if game.pause_menu.god_mode else game.career.park[Equipment.FIELDS[item]]
+
+func select_extra(item: int):
+	if tier(item)<0:
+		game.career.announce("%s   Bike park   /   Shop   /   Grass cutter & Pickaxe" % game.controls.label("Park"))
+		return
+	equip(false,item)
+
+func refresh_equipment():
+	if not equipped: return
+	if (extra<0 and game.axe_tier<0) or (extra>=0 and tier(extra)<0):
+		equip(false)
+	elif extra>=0: Equipment.finish(finish,tier(extra))
+
+func setup_extra():
+	axe.add_child(pick)
+	axe.add_child(cutter)
+	pick.hide()
+	cutter.hide()
+	game.cylinder(pick,Vector3(0,-0.025,0),0.021,0.018,0.82,"945832")
+	game.cylinder(pick,Vector3(0,-0.30,0),0.025,0.025,0.19,"20282b")
+	game.cylinder(pick,Vector3(0,0.30,0),0.042,0.044,0.094,"222c33")
+	for side in [-1,1]:
+		var tip: MeshInstance3D = game.cylinder(pick,Vector3(side*0.113,0.282,0),0.04,0.004 if side<0 else 0.019,0.226,"ffffff")
+		tip.material_override = finish
+		tip.rotation.z = -side*1.79
+	cutter.add_child(rotor)
+	game.cylinder(cutter,Vector3(0,0.135,0),0.019,0.015,1.10,"9ea7ae")
+	game.cylinder(cutter,Vector3(0,0.068,0),0.028,0.028,0.20,"223234")
+	game.cylinder(cutter,Vector3(0,0.44,0),0.027,0.027,0.04,"df8b27")
+	rotor.position.y = 0.68
+	rotor.rotation.x = 1.24
+	game.cylinder(rotor,Vector3.ZERO,0.114,0.099,0.04,"212e2c")
+	game.cylinder(rotor,Vector3.UP*0.026,0.084,0.068,0.028,"ffffff").material_override = finish
+	for index in 3:
+		var line: MeshInstance3D = game.cylinder(rotor,Vector3.DOWN*0.021,0.006,0.006,0.48,"ffbf3f")
+		line.rotation.z = PI/2
+		line.rotation.y = index*PI/3
+
+func use_extra(dt: float):
+	var lawn := extra==Equipment.Item.CUTTER
+	var power := tier(extra)
+	var spot: Vector3 = game.shovel_target() if lawn else Vector3.INF
+	var grounds = game.grounds
+	grounds.aimed = -1 if lawn else grounds.aim()
+	var id: int = grounds.aimed
+	var valid := spot.is_finite() if lawn else id>=0
+	swing = maxf(0,swing-dt)
+	var arc := sin(PI*swing/swing_time)
+	if lawn:
+		axe.rotation = Vector3(-1.80,0.21+arc*0.74,-0.08)
+		rotor.rotation.y += dt*(49 if swing>0 else 0)
+		if valid:
+			game.marker.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+			for i in 49:
+				var p: Vector3 = spot+Vector3.RIGHT.rotated(Vector3.UP,i*TAU/48)*Equipment.CUT_RADIUS[power]
+				p.y = game.elevation(p)+0.045
+				game.marker.surface_add_vertex(p)
+			game.marker.surface_end()
+	else:
+		axe.rotation = Vector3(-0.66-arc*1.3,0.25,-0.34+arc*0.73)
+	reticle.modulate = Color("9fffb4") if valid else Color.WHITE
+	game.hud.text = Equipment.name_for(extra,power).to_upper()+"     /     "+Equipment.stats(extra,power)
+	var task := "sweep across grass" if lawn else "break a rock"
+	game.hints.text = "Hold %s to %s     •     1   Shovel     •     I   Inventory" % [game.controls.label("Dig"),task]
+	game.alerts.visible = game.notice_time>0 or id>=0
+	game.alerts.text = game.notice if game.notice_time>0 else "%s     •     %d / %d hits" % [grounds.mineral,grounds.damage.get(id,0),Equipment.ROCK_HITS[power]]
+	if swing>0 or not (game.buffered==-1 or game.controls.held("Dig")): return
+	game.buffered = 0
+	swing = swing_time
+	if lawn and valid: grounds.mow(spot,Equipment.CUT_RADIUS[power])
+	elif id>=0: grounds.strike(id,power)

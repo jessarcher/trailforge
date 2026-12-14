@@ -8,13 +8,13 @@ const BIOMES := [
 	[0.19,35,2.2,"a15230","efbc70","336fb0","ffc17a"],
 	[0.16,195,1.5,"4b5545","899974","698998","cfdbce"],
 	[0.23,126,1.0,"426131","abc661","428acf","ffe9cb"],
-	[0.12,258,1.2,"174733","66a03a","2189a8","f7eabd"],
+	[0.12,258,1.2,"0d3027","46832d","2189a8","f7eabd"],
 	[0.26,120,1.1,"839fb5","f9fcfc","405b9e","f7c6ce"],
 	[0.34,18,2.7,"744331","df8451","406d9c","ffc058"],
 	[0.065,25,0.3,"485560","8f9789","635286","ffb16c"],
 	[0.42,170,1.7,"4c5869","b6c0ba","274783","ffd8bf"]]
 const DETAILS := ["Towering trees and rolling gullies","Open sandstone freeride","Foggy ridges and wet grass",
-	"High speed resort runs","Dense subtropical forest","Icy alpine slopes","Steep desert gullies","Urban pump tracks","The championship descent"]
+	"High speed resort runs","Misty canopy and wet, dark soil","Icy alpine slopes","Steep desert gullies","Urban pump tracks","The championship descent"]
 const GRADES := ["Green","Blue","Black","Double black","Pro"]
 const COLOURS := [Color("74df95"),Color("75cdff"),Color("cad1de"),Color("c0a2ff"),Color("ff956e")]
 const WEATHER := ["Clear","Cloud","Rain","Storm","Snow"]

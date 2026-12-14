@@ -128,7 +128,7 @@ func buy(item: int):
 	var cost := Equipment.price(data,item)
 	var tier := Equipment.next(data,item)
 	data.credits -= cost
-	if item>=Equipment.Item.LIFT:
+	if item in [Equipment.Item.LIFT,Equipment.Item.BUCKET]:
 		data[Equipment.FIELDS[item]] = true
 		if item==Equipment.Item.BUCKET: data.power = true
 	else:

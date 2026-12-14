@@ -7,6 +7,7 @@ var view := SubViewport.new()
 var lens := Camera3D.new()
 var bike := BikeModel.new()
 var orbit := DEFAULT_ORBIT
+var floor_mat := ShaderMaterial.new()
 
 func _ready():
 	# Decouple the 3D render resolution from the layout size. Only redraw
@@ -16,7 +17,6 @@ func _ready():
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
 	view.own_world_3d = true
-	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	view.msaa_3d = Viewport.MSAA_4X
 	add_child(view)
@@ -24,21 +24,49 @@ func _ready():
 	view.add_child(lens)
 	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
 	var ambient := Environment.new()
+	ambient.background_mode = Environment.BG_SKY
+	ambient.sky = Sky.new()
+	var studio := ShaderMaterial.new()
+	studio.shader = preload("res://racing/studio.gdshader")
+	ambient.sky.sky_material = studio
 	ambient.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	ambient.ambient_light_color = Color("c1d4df")
-	ambient.ambient_light_energy = 0.55
+	ambient.ambient_light_energy = 0.57
+	ambient.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	lens.environment = ambient
-	for angle in [-55,120]:
+	# Orthographic cameras do not draw the sky in Compatibility.
+	var screen := MeshInstance3D.new()
+	var panel := QuadMesh.new()
+	panel.size = Vector2(6,4)
+	var gradient := ShaderMaterial.new()
+	gradient.shader = preload("res://racing/backdrop.gdshader")
+	panel.material = gradient
+	screen.mesh = panel
+	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	screen.position.z = -6
+	lens.add_child(screen)
+	for spec in [[-45,128,0.96,"fff1de"],[-24,-54,0.79,"b9e6ff"],[-69,12,0.46,"ffffff"]]:
 		var light := DirectionalLight3D.new()
-		light.rotation_degrees = Vector3(-38,angle,0)
-		light.light_energy = 1.1
+		light.rotation_degrees = Vector3(spec[0],spec[1],0)
+		light.light_color = Color(spec[3])
+		light.light_energy = spec[2]
 		view.add_child(light)
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(3.1,3.1)
+	floor_mesh.mesh = plane
+	floor_mesh.position.y = -0.365
+	floor_mat.shader = preload("res://racing/stage_floor.gdshader")
+	floor_mesh.material_override = floor_mat
+	view.add_child(floor_mesh)
 	view.add_child(bike)
 
 func show_bike(index: int, colours: Array, person := 0, fit := 1):
 	# Allocate the larger render target only once the garage opens.
 	view.size = PANEL_SIZE*3
 	bike.configure(index,colours,person,fit)
+	floor_mat.set_shader_parameter("axle",bike.half_base)
+	floor_mat.set_shader_parameter("size_scale",bike.factor)
 	bike.position.y = bike.radius*bike.factor-0.36
 	update_camera()
 

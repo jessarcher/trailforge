@@ -24,6 +24,8 @@ func setup(game):
 		label.outline_size = 9
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.pixel_size = 0.014
+		label.visibility_range_begin = 4.0
+		label.visibility_range_begin_margin = 0.3
 		add_child(label)
 		labels.append(label)
 

@@ -148,7 +148,7 @@ func how_to_play():
 		[
 			["Make money","Ride across a new build for $30 once. Finish contracts and win events for more. Open Shop to buy faster tools for this save."],
 			["Harvest timber","Win Opening Day, then buy the wooden axe for $100. Press 2, aim at a tree and hold %s to chop. Check logs with I." % keys.label("Dig")],
-			["Build with wood","Press 1 for the shovel, then %s. Pick a design and tick Wood. Press Enter when you have enough logs. Use %s to undo." % [keys.label("Drone"),keys.label("Undo")]],
+			["Build with wood","Press 1 for the shovel, then %s. Tick the local timber type, like White gum. Press Enter when you have enough logs. Use %s to undo." % [keys.label("Drone"),keys.label("Undo")]],
 			["Keep your work","Esc opens the garage, maps, saves and settings. Use Save game to save now. Autosaves run every two minutes."] ]
 	]
 	for step in steps[guide_step]:
@@ -410,9 +410,19 @@ func contracts():
 		line(slot,"Done" if done else "$%d" % job[2],16,MINT if done else GOLD)
 	footer.text = "Automatic rewards on this map   •   Long route ≥ %d m   •   Jump and trick contracts count in timed laps." % park.long_run
 
+var clearing_tools := false
+
+func choose_tools(clearing: bool):
+	clearing_tools = clearing
+	page(4)
+
 func store():
+	var selector := row(body)
+	action(selector,"Shovel   /   Axe",choose_tools.bind(false),not clearing_tools).custom_minimum_size.y = 34
+	action(selector,"Grass cutter   /   Pickaxe",choose_tools.bind(true),clearing_tools).custom_minimum_size.y = 34
 	var cards := row(body)
-	for item in [Equipment.Item.SHOVEL,Equipment.Item.AXE]:
+	var items := [Equipment.Item.CUTTER,Equipment.Item.PICK] if clearing_tools else [Equipment.Item.SHOVEL,Equipment.Item.AXE]
+	for item in items:
 		var tier: int = park.data[Equipment.FIELDS[item]]
 		var next := mini(tier+1,Equipment.NAMES.size()-1)
 		var panel := PanelContainer.new()
@@ -429,7 +439,7 @@ func store():
 		var heading := row(stack)
 		var badge := preload("res://tool_badge.gd").new()
 		badge.custom_minimum_size = Vector2(66,64)
-		badge.axe = item==Equipment.Item.AXE
+		badge.item = item
 		badge.tint = Equipment.TINT[next]
 		heading.add_child(badge)
 		var names := VBoxContainer.new()
@@ -460,6 +470,7 @@ func store():
 			toggle.disabled = park.active
 		else: purchase(stack,item)
 	footer.text = "First ride on each new build    +$%d     •     Earn more from contracts and season events." % Equipment.FEE
+	if clearing_tools: footer.text = "On foot   /   3   Grass cutter     •     4   Pickaxe     •     Hold %s to use     •     1   Shovel" % menu.controls.label("Dig")
 	if park.active: footer.text = "Finish or end your current run to use the shop."
 	elif "Paid $" in park.message: footer.text = park.message+"\n"+footer.text
 

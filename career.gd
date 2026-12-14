@@ -22,7 +22,7 @@ var toast := ""
 var toast_time := 0.0
 var archived := {}
 var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"power":false,
-	"sizes":[100,100,100,100],"shovel":0,"axe":-1,"medals":[0,0,0,0],"intro":false}
+	"sizes":[100,100,100,100],"shovel":0,"axe":-1,"cutter":-1,"pick":-1,"grounds":{},"medals":[0,0,0,0],"intro":false}
 
 func available(index: int) -> bool:
 	return (index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]) or Valley.region_open(self,index)
@@ -36,6 +36,7 @@ func complete(map: int, plan, sandbox := false) -> int:
 	serial += 1
 	var feature := {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan),
 		"recipe":plan.recipe.duplicate(),"merge":plan.merge}
+	if plan.recipe[11]: feature.framed = true
 	if sandbox:
 		extras[serial] = feature
 		return serial
@@ -67,6 +68,7 @@ func clear_extras(map: int):
 		if extras[id].map==map: extras.erase(id)
 
 func reset_map(map: int):
+	park.grounds.erase(map)
 	clear_extras(map)
 	for slot in 3:
 		club.alternates.erase(map*3+slot)

@@ -155,17 +155,21 @@ func box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> MeshInsta
 
 func tread(hub: Node3D):
 	var knob := BoxMesh.new()
-	knob.size = Vector3(0.027,0.013,0.026)
+	knob.size = Vector3(0.015,0.014,0.021)
 	var group := MultiMesh.new()
 	group.transform_format = MultiMesh.TRANSFORM_3D
 	group.mesh = knob
-	group.instance_count = 144
-	for i in 144:
-		var flank := i%3-1
-		var angle := (floori(i/3.0)+0.5*absf(flank))*TAU/48
+	group.instance_count = 208
+	for i in group.instance_count:
+		var side := 1 if i%2 else -1
+		var shoulder := i%4>=2
+		var row := floori(i/4.0)
+		var angle := (row+(0.48 if shoulder else 0.0))*TAU/52
 		var basis := Basis(Vector3.RIGHT,angle)
-		var point := basis*Vector3(flank*0.023,radius-0.004-0.008*absf(flank),0)
-		group.set_instance_transform(i,Transform3D(basis*Basis(Vector3.BACK,-flank*0.6),point))
+		var point := Vector3(side*(0.024 if shoulder else 0.009),radius-(0.012 if shoulder else 0.004),0)
+		var face := Basis(Vector3.BACK,-side*(0.76 if shoulder else 0.18))
+		var chevron := Basis(Vector3.UP,side*(0.34 if row%2 else -0.21))
+		group.set_instance_transform(i,Transform3D(basis*face*chevron,basis*point))
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = group
 	batch.material_override = rubber
@@ -217,6 +221,8 @@ func wheel(z: float):
 		var spoke := Vector3(0,cos(j*TAU/32),sin(j*TAU/32))
 		tube(hub,Vector3.RIGHT*0.038*side+spoke.rotated(Vector3.RIGHT,side*1.23)*0.029,spoke*(radius-0.079),0.0013,alloy)
 	Hardware.wheel(self,hub,z>0)
+	Hardware.side_print(self,hub)
+	Hardware.valve(self,hub)
 	for s in [-1,1]:
 		tube(pivot,Vector3.RIGHT*0.062*s,Vector3.RIGHT*0.088*s,0.014,alloy)
 		tube(pivot,Vector3.RIGHT*0.088*s,Vector3.RIGHT*0.089*s,0.007,rubber)
@@ -233,7 +239,11 @@ func build(index: int):
 	rubber.albedo_color = Color("171c20")
 	rubber.roughness = 0.91
 	sidewall.albedo_color = Color("b68356" if index==5 else "373532")
-	paint.metallic = 0.27
+	for enamel in [paint,trim,helmet,rim]:
+		enamel.clearcoat_enabled = true
+		enamel.clearcoat = 0.54
+		enamel.clearcoat_roughness = 0.23
+	paint.metallic = 0.32
 	paint.roughness = 0.31
 	trim.roughness = 0.34
 	rim.metallic = 0.42
@@ -241,12 +251,12 @@ func build(index: int):
 	helmet.roughness = 0.26
 	alloy.roughness = 0.27
 	alloy.albedo_color = Color("bbc1c2")
-	alloy.metallic = 0.55
+	alloy.metallic = 0.72
 	fabric.albedo_color = Color("35404b")
 	stanchion.albedo_color = Color("cb923b") if index==2 else Color("838b91" if index==1 else "24292c")
-	stanchion.metallic = 0.45
+	stanchion.metallic = 0.65
 	stanchion.roughness = 0.23
-	decal.albedo_color = Color("e2be66")
+	decal.albedo_color = Color("ffce59")
 	fabric.metallic = 0.06
 	wheel(-half_base)
 	wheel(half_base)
@@ -260,8 +270,9 @@ func build(index: int):
 	bars_pivot = Node3D.new()
 	frame.add_child(bars_pivot)
 	# Chain runs from the ring to the cassette and back via the tensioner.
-	link(1,bb+Vector3(0.076,0.078,0),Vector3(0.054,0.062,0),0.005,alloy)
-	link(1,bb+Vector3(0.076,-0.078,0),Vector3(0.066,-0.125,-0.03),0.005,alloy)
+	link(1,bb+Vector3(0.076,0.078,0),Vector3(0.054,0.062,0),0.004,rubber)
+	link(1,bb+Vector3(0.076,-0.078,0),Vector3(0.066,-0.125,-0.03),0.004,rubber)
+	Hardware.chain(self)
 	var dropout := Vector3(0.074,0,half_base)
 	var pulley := dropout+Vector3(0,-0.125,-0.03)
 	tube(self,dropout,dropout+Vector3(0,-0.053,0.019),0.021,fabric)
@@ -305,12 +316,17 @@ func build(index: int):
 		var offset: Vector3 = Vector3.RIGHT*0.065*s
 		var crown := stem+offset
 		tube(frame,saddle+Vector3(0.027*s,-0.024,0.084),saddle+Vector3(0.021*s,-0.021,-0.08),0.005,alloy)
+		var clamp_bolt := collar.lerp(saddle,0.08)+Vector3(0.024*s,0,0)
+		tube(frame,clamp_bolt,clamp_bolt+Vector3.RIGHT*s*0.005,0.006,alloy)
 		var pedal := Node3D.new()
 		frame.add_child(pedal)
 		platforms.append(pedal)
 		box(pedal,Vector3.ZERO,Vector3(0.108,0.018,0.112),trim)
 		for edge in [-1,1]:
 			box(pedal,Vector3(0,0,0.046*edge),Vector3(0.111,0.024,0.012),rubber)
+		for n in 4:
+			var stripe: Vector3 = bars+Vector3.RIGHT*s*(grip_offset-0.046+n*0.03)
+			tube(bars_pivot,stripe,stripe+Vector3.RIGHT*s*0.003,0.018,fabric)
 		tube(frame,stem,crown,0.024,rubber)
 		if index==2:
 			var upper := steerer+offset
@@ -344,6 +360,7 @@ func build(index: int):
 			tube(bars_pivot,last,pt,0.003,rubber)
 			last = pt
 	preload("res://racing/chassis.gd").build(self,index,bb,stem,stem.lerp(steerer,0.62),collar)
+	if spec.fork>0: Hardware.fork_arch(self)
 	Racer.new().build(self)
 	for rigid in [frame,bars_pivot,wheel_spin[0],wheel_spin[1],boots[0],boots[1],arms[3],arms[7]]:
 		Shape.batch(rigid)
@@ -411,14 +428,7 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		if off>0 and j==1:
 			hand = hand.lerp(inv*Vector3(-0.16,0.52,0.08),smoothstep(0.47,1.0,off))
 		var elbow := joint(shoulder,hand,Vector3(0.94*s,0.12,0.80),0.311)
-		joints[j].position = elbow
-		connect_points(arms[j*4],shoulder,elbow)
-		connect_points(arms[j*4+1],elbow,hand)
-		for segment in [j*4,j*4+1]:
-			arms[segment].scale *= Vector3(shoulder_width/0.19,1,shoulder_width/0.19)
-		connect_points(arms[j*4+2],elbow.lerp(hand,0.85),elbow.lerp(hand,0.968))
-		arms[j*4+3].basis = (inv.basis*bars_pivot.basis).orthonormalized()
-		arms[j*4+3].position = hand
+		pose_arm(j,shoulder,elbow,hand,(inv.basis*bars_pivot.basis).orthonormalized())
 		var pedal := Vector3(0.13*s,-0.025+crank_length*s*cos(crank),0.12-crank_length*s*sin(crank))
 		platforms[j].position = pedal
 		var kick := Vector3(0.21*s,0.11+0.13*flail,0.38+0.24*flail)
@@ -444,3 +454,13 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		pads[j].position = knee
 		boots[j].position = foot
 		boots[j].basis = inv.basis.orthonormalized()
+
+func pose_arm(j: int, shoulder: Vector3, elbow: Vector3, hand: Vector3, hand_basis: Basis):
+	joints[j].position = elbow
+	connect_points(arms[j*4],shoulder,elbow)
+	connect_points(arms[j*4+1],elbow,hand)
+	for segment in [j*4,j*4+1]:
+		arms[segment].scale *= Vector3(shoulder_width/0.19,1,shoulder_width/0.19)
+	connect_points(arms[j*4+2],elbow.lerp(hand,0.85),elbow.lerp(hand,0.968))
+	arms[j*4+3].basis = hand_basis
+	arms[j*4+3].position = hand

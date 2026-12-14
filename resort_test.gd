@@ -31,6 +31,7 @@ func run():
 	root.add_child(g)
 	g.set_process(false)
 	g._process(0)
+	check_grounds(g)
 	check_removal(g)
 	check_joins(g)
 	g.career = load("res://career.gd").new()
@@ -51,7 +52,8 @@ func run():
 		c.complete(0,plan)
 		r.built(plan,false)
 	check(r.d.library.size()==2,"Remember unique builds")
-	r.blueprints.pin(r.d.library[1])
+	var favourite: Dictionary = r.d.library[1]
+	r.blueprints.pin(favourite)
 	r.phone.open()
 	r.phone.page(10)
 	r.blueprints.preview(r.d.library[1].recipe)
@@ -141,8 +143,23 @@ func run():
 	for i in range(5,14):
 		g.switch_map(i)
 		g._process(0.02)
+		if i==9:
+			check(g.decks.species=="Dark oak" and g.chunks[0].material_override.get_shader_parameter("rainforest"),"Rainforest soil and oak")
+			for action in [-1,0,1]:
+				g.sound.play_stroke(action)
+				check(g.sound.stream==g.sound.mud[action],"Wet soil action "+str(action))
+			check(g.sound.mud[-1].data!=g.sound.mud[0].data and g.sound.mud[0].data!=g.sound.mud[1].data,"Distinct wet samples")
+			var forecast = r.d.weather
+			m.set_god_mode(true)
+			for choice in [3,4,5,1]:
+				m.weather.select(choice)
+				r.tick(0.2)
+				check(r.weather.rain.emitting==(choice in [3,4]) and r.weather.snow.emitting==(choice==5) and r.d.weather==forecast,"God weather "+str(choice))
+			m.set_god_mode(false)
+			r.tick(0.2)
+			check(not m.weather.visible and r.weather.active==forecast,"Resume career weather")
 		r.built(null,false)
-		check(g.map_id==i and g.park.route.points.size()>5,"Visit "+r.V.NAMES[i])
+		check(not g.grounds.rocks.is_empty() and g.map_id==i and g.park.route.points.size()>5,"Visit "+r.V.NAMES[i])
 	r.d.quest = 39
 	r.facility(8)
 	check(not r.finals(),"Final requires varied trail")
@@ -156,11 +173,23 @@ func run():
 	r.lap()
 	r.quest()
 	check(r.d.quest==40,"Championship reward")
+	var rock_id = g.grounds.rocks.keys()[0]
+	g.grounds.strike(rock_id,4)
+	g.grounds.mow(Vector3.ZERO,1.0)
+	var deck_at := Vector3(18,0,16)
+	build_at(g,1,deck_at,0.2,true)
+	var deck_height: float = g.elevation(deck_at)
 	c.path = "user://test-park-%d.save" % OS.get_process_id()
 	c.save(g)
 	var loaded = load("res://career.gd").new()
 	loaded.path = c.path
-	check(loaded.load_game()==13 and loaded.club.clips.size()==1 and loaded.club.crew.size()==5 and loaded.club.library[1].pinned and loaded.club.quest==40,"Persist new regions, clips and crew")
+	check(loaded.load_game()==13 and loaded.club.clips.size()==1 and loaded.club.crew.size()==5 and loaded.club.library.has(favourite) and favourite.pinned and loaded.club.quest==40,"Persist new regions, clips and crew")
+	g.decks.clear()
+	g.career = loaded
+	m.career = loaded
+	loaded.restore(g)
+	check(g.grounds.broken.has(rock_id) and not g.grounds.rocks[rock_id].visible and not g.grounds.cut.is_empty(),"Reload cleared terrain from disk")
+	check(g.decks.structures.size()==1 and is_equal_approx(g.elevation(deck_at),deck_height),"Rebuild timber from a disk save")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(c.path))
 	c.path = ""
 	g.free()
@@ -236,12 +265,13 @@ func check_removal(g):
 	dig_passes(g,8)
 	check(g.heights==ground,"Fill a bomb hole")
 	build_at(g,5,at,0.35,true)
+	check(g.decks.structures.size()==1 and g.floor_height(r.index_at(at))<g.elevation(at),"Raised deck leaves ground under boards")
 	var boards = g.planks.duplicate()
 	r.begin(at)
 	dig_passes(g,8)
-	check(g.heights==ground and g.planks.is_empty(),"Remove timber and deck coordinates")
+	check(g.decks.structures.is_empty() and g.heights==ground and g.planks.is_empty(),"Remove timber and deck coordinates")
 	press(g,KEY_Z)
-	check(g.planks==boards and g.packed[r.index_at(at)]==2,"Restore deck on undo")
+	check(g.decks.structures.size()==1 and g.planks==boards and g.packed[r.index_at(at)]==2,"Restore deck on undo")
 	r.begin(at)
 	dig_passes(g,8)
 	g.pause_menu.set_god_mode(true)
@@ -321,3 +351,54 @@ func check_joins(g):
 	var patch: Dictionary = g.Join.make(g,id,c.serial)
 	check(not patch.is_empty() and not patch.banked,"Blend two overlapping rollers")
 	g.reset_map()
+
+func check_grounds(g):
+	var tools = g.timber
+	var yard = g.grounds
+	var menu = g.pause_menu
+	var store = g.park
+	var item = g.Equipment.Item
+	var wallet = store.data
+	wallet.credits = 0
+	press(g,KEY_3)
+	press(g,KEY_4)
+	check(not tools.equipped and not store.eligible(item.PICK) and not store.eligible(item.CUTTER),"Locked clearing tools")
+	wallet.credits = 9000
+	menu.open()
+	menu.park_menu.open()
+	menu.park_menu.choose_tools(true)
+	for tier in 5:
+		for tool in [item.CUTTER,item.PICK]:
+			var before: int = wallet.credits
+			var price: int = g.Equipment.price(wallet,tool)
+			menu.park_menu.buy(tool)
+			check(tools.tier(tool)==tier and price>0 and wallet.credits==before-price,"Shop tier %d / %d" % [tool,tier])
+		if tier==0:
+			menu.park_menu.close()
+			menu.resume()
+			press(g,KEY_3)
+			g.eye.position = Vector3(0,g.elevation(Vector3.ZERO)+1.65,0)
+			g.eye.rotation = Vector3(-1.5,0,0)
+			var before: float = g.elevation(Vector3.ZERO)
+			g.buffered = -1
+			tools.use_extra(0.5)
+			check(tools.extra==item.CUTTER and not yard.cut.is_empty() and g.elevation(Vector3.ZERO)==before,"Mow without digging")
+			var id = yard.rocks.keys()[0]
+			var rock = yard.rocks[id]
+			g.eye.position = rock.position+Vector3(0,1.55,1.8)
+			g.eye.look_at(rock.position+Vector3.UP*0.36)
+			press(g,KEY_4)
+			check(tools.extra==item.PICK and yard.aim()==id,"Pickaxe aim")
+			for hit in 5:
+				g.buffered = -1
+				tools.use_extra(0.5)
+				check(rock.visible==(hit<4),"Wooden pickaxe hit "+str(hit+1))
+			press(g,KEY_1)
+			menu.open()
+			menu.park_menu.open()
+			menu.park_menu.choose_tools(true)
+	check(not store.eligible(item.CUTTER) and not store.eligible(item.PICK),"Max tiers")
+	menu.park_menu.close()
+	menu.resume()
+	g.reset_map()
+	check(yard.cut.is_empty() and yard.broken.is_empty() and wallet.pick==4,"Reset restores ground and keeps upgrades")

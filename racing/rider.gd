@@ -23,7 +23,7 @@ func material(map: Texture2D, person := -1) -> ShaderMaterial:
 	b.prints.append(m)
 	return m
 
-func build(bike):
+func build(bike, on_foot := false):
 	b = bike
 	width = 0.905 if b.rider_id else 1.0
 	b.hair.albedo_color = Color("573222" if b.rider_id else "352220")
@@ -47,14 +47,15 @@ func build(bike):
 		[0.54,0.219,0.108],[0.568,0.197,0.097],[0.602,0.112,0.085],
 		[0.618,0.077,0.07],[0.625,0.056,0.052]],suit,48,0.0034,0.87)
 	torso.transform = Transform3D(Basis(Vector3.RIGHT*width,back,Vector3.RIGHT.cross(back)),hip)
-	b.tube(b.rider,SHOULDER,NECK+Vector3(0,0.062,-0.044),0.073,b.webbing)
+	if not on_foot: b.tube(b.rider,SHOULDER,NECK+Vector3(0,0.062,-0.044),0.073,b.webbing)
 	b.tube(b.rider,SHOULDER+back*0.055,SHOULDER+back*0.079,0.084,b.jersey)
 	var seat := Shape.loft(b.rider,[
 		[-0.119,0.049,0.032],[-0.094,0.14,0.084,0.008],[-0.055,0.176,0.117,0.011],
 		[0.005,0.179,0.137],[0.048,0.17,0.124],[0.088,0.147,0.097],[0.112,0.102,0.063]],b.webbing,28,0.002,0.84)
 	seat.position = hip
 	seat.rotation.x = -0.51
-	make_helmet()
+	if on_foot: make_face()
+	else: make_helmet()
 	for s in [-1,1]:
 		make_sleeve(s)
 		make_trousers(s)
@@ -209,6 +210,9 @@ func make_helmet():
 		Shape.loft(shell,[[-0.141,0.053,0.035,0.062],[-0.127,0.072,0.044,0.077],
 			[-0.093,0.092,0.054,0.090],[-0.061,0.094,0.043,0.100]],b.hair,32)
 	Shape.batch(shell)
+	make_hair_tail(shell)
+
+func make_hair_tail(shell: Node3D):
 	if b.rider_id:
 		b.braid = Node3D.new()
 		shell.add_child(b.braid)
@@ -222,3 +226,43 @@ func make_helmet():
 			strand.rotation.y = 0.27+0.077*i
 			strand.position.x = 0.009*(2-i)
 		b.tube(b.braid,Vector3(0,-0.004,0.02),Vector3(0,-0.011,0.039),0.037,b.jersey)
+
+# In the walking pose the neck and face move independently of the bent torso.
+func make_face():
+	b.head = Node3D.new()
+	b.add_child(b.head)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color("bc805a")
+	skin.roughness = 0.78
+	var lip := StandardMaterial3D.new()
+	lip.albedo_color = Color("884938")
+	var face: Node3D = b.head
+	Shape.loft(face,[
+		[-0.114,0.008,0.01,-0.061],[-0.106,0.036,0.046,-0.043],
+		[-0.083,0.061,0.073,-0.016],[-0.051,0.074,0.085,-0.005],
+		[-0.019,0.08,0.096],[0.003,0.079,0.094,0.002],[0.023,0.08,0.099,0.002],
+		[0.066,0.078,0.086,0.002],[0.097,0.056,0.068],[0.115,0.007,0.012]],skin,36,0,0.86)
+	Shape.loft(face,[[-0.044,0.007,0.009,-0.09],[-0.035,0.014,0.015,-0.096],
+		[-0.026,0.011,0.014,-0.098],[0.016,0.008,0.009,-0.091]],skin)
+	b.oval(face,Vector3(0,-0.062,-0.091),Vector3(0.049,0.006,0.006),lip)
+	for s in [-1,1]:
+		b.oval(face,Vector3(0.079*s,-0.02,0.005),Vector3(0.026,0.059,0.033),skin)
+		b.oval(face,Vector3(0.088*s,-0.019,0.004),Vector3(0.009,0.031,0.016),lip)
+		var eye := Vector3(0.032*s,-0.001,-0.086)
+		b.oval(face,eye,Vector3(0.031,0.012,0.011),b.piping)
+		b.oval(face,eye+Vector3.FORWARD*0.004,Vector3(0.012,0.012,0.007),b.hair)
+		b.tube(face,Vector3(s*0.016,0.013,-0.095),Vector3(s*0.044,0.019,-0.086),0.004,b.hair)
+		b.tube(face,Vector3(s*0.044,0.019,-0.086),Vector3(s*0.056,0.014,-0.078),0.003,b.hair)
+		b.oval(face,Vector3(0.075*s,0.02,-0.026),Vector3(0.019,0.084,0.051),b.hair)
+	b.oval(face,Vector3(0,0.014,0.055),Vector3(0.171,0.203,0.133),b.hair)
+	Shape.loft(face,[[0.046,0.083,0.099,0.003],[0.067,0.086,0.103,0.004],
+		[0.102,0.067,0.084,0.012],[0.122,0.043,0.061,0.015],[0.132,0.001,0.001,0.015]],b.hair,32,0.002)
+	if not b.rider_id:
+		for i in 7:
+			var pt := Vector3((i-3)*0.016,0.069,-0.061)
+			b.tube(face,pt,pt+Vector3(0.016,0.041-absf(i-3)*0.005,0.028),0.026,b.hair)
+	Shape.batch(face)
+	make_hair_tail(face)
+	if b.braid:
+		b.braid.position = Vector3(0,0.012,0.099)
+		b.braid.rotation.x = 0.82

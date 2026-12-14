@@ -80,6 +80,7 @@ var on_ground := true
 var downhill := false
 var steer_input := 0.0
 var turn_preview := 0.0
+var summit_run := false
 var spec_power := 1.0
 var spec_grip := 1.0
 var spec_stop := 1.0
@@ -120,6 +121,7 @@ func _ready():
 	add_child(dust)
 
 func mount(world, index: int, colours: Array, person := 0, fit := 1):
+	summit_run = world.map_id==world.BigAir.MAP
 	var changed: bool = model.spec!=Model.BIKES[index] or model.fit!=fit
 	model.configure(index,colours,person,fit)
 	axle = model.half_base*model.factor
@@ -238,7 +240,10 @@ func hop():
 	contact = [false,false]
 	# Take the existing upward velocity off a lip with us. A flat-ground
 	# hop tops out around half a metre, even with the rider tucked.
-	lift = maxf(0,lift)+(2.05+1.02*preload_amount)*spec_hop
+	# A compressed rider can push against the rising face of a lip. Fade
+	# the extra impulse on flat ground, on a downslope and at low speed.
+	var pop := smoothstep(0.25,1.24,lift)*smoothstep(4.,9.,speed)*preload_amount
+	lift = maxf(0,lift)+(2.05+1.02*preload_amount+0.73*pop)*spec_hop
 	position.y += maxf(compression.x,compression.y)+0.02
 	compression = Vector2.ZERO
 	pitch_rate += 0.42+0.22*preload_amount
@@ -491,9 +496,9 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		air_time = 0
 		if contact[1] and not braking:
 			# Power-limited pedalling at speed, with a slight cadence pulse.
-			var effort := minf(1,7.5/maxf(absf(speed),0.01)) if speed*pedal>0 else 1.0
+			var effort := 1.0/(1.0+pow(absf(speed)/4.7,2.2)) if speed*pedal>0 else 1.0
 			if pedal<0 and speed<0: effort *= 1.0/(1+pow(speed/3.0,4))
-			drive = 5.6*spec_power*pedal*effort*(1+0.09*sin(2*crank))
+			drive = 4.85*spec_power*pedal*effort*(1+0.09*sin(2*crank))
 			if model.spec.get("assist",false) and pedal>0:
 				drive += 3.6*(1-smoothstep(5.5,25.0/3.6,speed))
 		# Brake traction follows the load on each tyre. The rear unloads
@@ -572,7 +577,10 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 	speed += STEP*(thrust+drive)
 	# No speed limiter. The trail gradient, available power, rolling
 	# resistance and quadratic air drag determine the eventual speed.
-	var drag_force := (0.0041-0.0009*crouch)*speed*speed
+	var drag_area := 0.0062+0.0048*smoothstep(6.0,16.0,absf(speed))
+	# Summit Send has its own calibrated run-in resistance and landing zone.
+	if summit_run: drag_area = 0.0041
+	var drag_force := drag_area*(1.0-0.13*crouch)*speed*speed
 	speed = move_toward(speed,0,STEP*(resistance+drag_force+rolling_drag/maxf(0.1,support)))
 	if on_ground and absf(speed)<0.01: slip = 0
 	var next := position+(dir*speed+Vector3.UP*lift+right*slip)*STEP
@@ -580,7 +588,8 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 	var leading := dir*reach*signf(speed)
 	if world.has_method("tree_contact") and (world.tree_contact(next+leading,0.22) or world.tree_contact(next,0.21)):
 		if absf(speed)>4.2:
-			crash("Tree strike")
+			var rock: bool = world.grounds.collision(next+leading,0.22)>=0 or world.grounds.collision(next,0.21)>=0
+			crash("Rock strike" if rock else "Tree strike")
 			return
 		next.x = position.x
 		next.z = position.z
@@ -696,7 +705,11 @@ func update_pose(world):
 	# metres to avoid snapping the camera over a short feature.
 	var descent := clampf((world.elevation(position+behind*4)-world.elevation(position-behind*4))/8,0,0.52)
 	var target := position+Vector3.UP*(0.72-descent*1.35)-behind*1.3
-	var cam := position+(behind*3.85+Vector3.UP*(2.05+descent*3.5))*lerpf(0.66,1,model.factor)
+	# Lower the sightline as the rider picks up speed. Bring the camera
+	# closer to maintain subject size as the peripheral view opens up.
+	var rush := smoothstep(1.,10.,absf(speed))
+	chase.fov = 72.+rush*10.
+	var cam := position+(behind*(3.85-0.66*rush)+Vector3.UP*(2.05-0.41*rush+descent*3.5))*lerpf(0.66,1,model.factor)
 	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw-drift_view+(turn_preview if downhill else 0.0))*camera_side*model.factor
 	# Lift the chase camera over the feature just ridden.
 	for j in range(1,9):

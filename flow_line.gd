@@ -13,7 +13,7 @@ const FINISH := LAST+RUN
 const SAMPLE := 0.125
 const SECTIONS := [
 	[0,"Roll in","Pedal to 36 km/h, then coast"],
-	[24,"Skyline","Coast over the tables  •  No hop"],
+	[24,"Skyline","Hold Space, release just before each lip"],
 	[111,"North bowl","Ease off  •  35–45 km/h"],
 	[198,"The weave","Pedal through the S bends  •  40 km/h"],
 	[285,"Pump alley","Carry speed into the left berm"],
@@ -21,7 +21,7 @@ const SECTIONS := [
 	[430,"High road","Step-up and step-down"],
 	[490,"South bowl","Ease off  •  35–45 km/h"],
 	[574,"The chute","Pedal into the rollers  •  43 km/h"],
-	[628,"Home straight","Coast over the big double"],
+	[628,"Home straight","Release Space on the lip for the double"],
 	[686,"Runout","Brake at the finish"]]
 # Start, grade. Ease the grade change over the next 8 metres.
 const GRADES := [[0,0.19],[37,0.115],[99,0.033],[192,-0.028],[254,0.105],

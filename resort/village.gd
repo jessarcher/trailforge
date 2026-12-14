@@ -5,7 +5,6 @@ var trail_signs: Array[Node3D] = []
 var club
 var seats := []
 var phase := 0.0
-var rain: CPUParticles3D
 var woods := {}
 var lift_a := Vector3.ZERO
 var lift_b := Vector3.ZERO
@@ -110,16 +109,6 @@ func rebuild():
 				box(p+Vector3.UP*0.6,Vector3(0.35,1.15,0.25),"2b4048")
 				box(p+Vector3.UP*1.22,Vector3(0.46,0.59,0.28),["df7753","72cbac","e7b740","3664ba"][i%4])
 				box(p+Vector3.UP*1.67,Vector3.ONE*0.3,"c9976e")
-	rain = CPUParticles3D.new()
-	rain.amount = 680
-	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(11,0.2,11)
-	rain.lifetime = 1.4
-	rain.local_coords = false
-	rain.emitting = false
-	rain.mesh = BoxMesh.new()
-	add_child(rain)
-	sky()
 
 func build_lift(z: float):
 	lift_a = ground(20,club.world.park.route.area.position.y)+Vector3.UP*7
@@ -152,9 +141,6 @@ func refresh_needed() -> bool:
 
 func animate(dt: float):
 	phase += dt
-	if rain and rain.emitting:
-		var cam := get_viewport().get_camera_3d()
-		if cam: rain.position = cam.global_position+Vector3.UP*6
 	for i in seats.size():
 		var side := -1 if i<6 else 1
 		var t := fmod(phase*0.09+i/6.0,1)
@@ -166,19 +152,3 @@ func animate(dt: float):
 		if travelling>=1:
 			travelling = -1
 			club.world.park.spawn_at(club.world.park.route.points[0],0)
-
-func sky():
-	if not is_instance_valid(rain): return
-	var w = club.world
-	var d: Dictionary = club.d
-	var weather: int = d.weather if d.dynamic else 0
-	var dusk := smoothstep(0.58,1.0,d.time/480.0) if d.dynamic else 0.0
-	var sun = w.sun
-	sun.light_color = Color("fff0ce").lerp(Color("ff9761"),dusk)
-	sun.light_energy = (0.91 if weather==0 else 0.56)*(1-dusk*0.56)
-	sun.rotation_degrees.x = -32-sin(d.time/480*PI)*27 if d.dynamic else -32
-	w.eye.environment.fog_density = (0.012 if w.map_id==7 else 0.0026)+0.002*weather
-	w.eye.environment.sky.sky_material.sky_top_color = Color(w.Valley.BIOMES[w.map_id-5][5] if w.map_id>=5 else "3988b8").lerp(Color("182142"),maxf(dusk,weather*0.13))
-	rain.mesh.size = Vector3.ONE*0.05 if weather==4 else Vector3(0.012,0.32,0.012)
-	rain.gravity = Vector3(0,-4 if weather==4 else -24,0)
-	rain.emitting = weather>=2

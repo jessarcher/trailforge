@@ -307,7 +307,7 @@ func foundation(world, i: int) -> float:
 
 func wire_point(world, u: float, t: float) -> Vector3:
 	var p := trail_point(u,t)
-	p.y = surface(world.elevation(p,world.original),p-center)
+	p.y = deck_height(world,p) if world.drone.wood.button_pressed and kind!=HOLE else surface(world.elevation(p,world.original),p-center)
 	var x := clampi(roundi(p.x/world.STEP)+world.HALF,0,world.N-1)
 	var z := clampi(roundi(p.z/world.STEP)+world.HALF,0,world.N-1)
 	var i: int = z*world.N+x
@@ -341,6 +341,18 @@ func log_cost() -> int:
 
 # Finish a design identically whether packed by the player or placed at
 # map creation. The caller handles inventory, credit and undo history.
+func deck_height(world,p: Vector3) -> float:
+	var uv := trail_coords(p-center)
+	var t := clampf(uv.y,0,1)
+	var u := clampf(uv.x,-1,1)
+	if turn!=0: u = minf(u,0.69)
+	elif kind not in [16,17,18,19,22]: u = 0.
+	var base: float = world.elevation(p,world.original)
+	var line := lerpf(ends.x,ends.y,t) if grade_run else grade_height+(p.z-center.z)*grade
+	var height := profile(u,t)
+	if kind in [16,17,18,19,22]: height = profile(u*0.72,t)
+	return maxf(base,lerpf(base,line,smoothstep(0.,0.13,minf(t,1.-t)))+height)
+
 func finish(world, wood := false):
 	for j in cells.size():
 		var i := cells[j]
@@ -348,9 +360,18 @@ func finish(world, wood := false):
 			world.heights[i] = target[j]
 			world.packed[i] = BANK_SURFACE if turn!=0 and not old_bank else 1
 			continue
-		world.heights[i] = target[j] if grade_run else maxf(world.heights[i],target[j])
+		var support: float = foundation(world,i)
+		var ground := maxf(world.original[i],support) if world.packed[i] else float(world.original[i])
 		world.packed[i] = 2
 		world.loose.erase(i)
 		var p := Vector3((i%world.N-world.HALF)*world.STEP,0,(floori(float(i)/world.N)-world.HALF)*world.STEP)
 		var uv := trail_coords(p-center)
-		world.planks[i] = Vector2(uv.x*size.x*0.5,uv.y*size.z)
+		if world.course and not world.course.built_heights.size():
+			# The baked Switchback boardwalk follows its existing terrain.
+			world.heights[i] = maxf(world.heights[i],target[j])
+			world.planks[i] = Vector2(uv.x*size.x*0.5,uv.y*size.z)
+		else:
+			world.heights[i] = maxf(ground,deck_height(world,p))
+			# Older saves only contain a Vector2 (plank UV). The third
+			# component preserves the visible ground beneath a new trestle.
+			world.planks[i] = Vector3(uv.x*size.x*0.5,uv.y*size.z,ground)

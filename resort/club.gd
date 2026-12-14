@@ -20,6 +20,7 @@ var id: int:
 var trail: Dictionary:
 	get: return line_info(id)
 var phone := preload("res://resort/phone.gd").new()
+var weather := preload("res://scenery/weather.gd").new()
 var village := preload("res://resort/village.gd").new()
 var yard := preload("res://resort/yard.gd").new()
 var media := preload("res://resort/media.gd").new()
@@ -41,7 +42,7 @@ func setup(game):
 	phone.club = self
 	game.pause_menu.surface.add_child(phone)
 	phone.hide()
-	for part in [village,yard,media,blueprints]:
+	for part in [village,yard,media,blueprints,weather]:
 		part.club = self
 		add_child(part)
 	last_map = map
@@ -303,6 +304,7 @@ func new_day():
 	note("Day %d   /   %s. Check your trail reports." % [d.day,V.WEATHER[d.weather]])
 
 func tick(dt: float):
+	weather.tick(dt)
 	if world.course or world.pause_menu.god_mode:
 		media.tick(dt)
 		if not people.is_empty(): clear_visitors()
@@ -332,7 +334,6 @@ func tick(dt: float):
 	atmosphere -= dt
 	if atmosphere<=0:
 		atmosphere = 0.4
-		village.sky()
 		wet = [0,0,0.12,0.21,0.25][d.weather] if d.dynamic else 0.0
 		surfaces.clear()
 		wear_drag = 0.0

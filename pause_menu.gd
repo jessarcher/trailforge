@@ -63,6 +63,7 @@ var bob := HSlider.new()
 var bob_label := Label.new()
 var god_mode := false
 var secret_button: Button
+var weather := OptionButton.new()
 var god_toggle := CheckButton.new()
 var god_unlocked := false
 var puzzle := VBoxContainer.new()
@@ -176,6 +177,7 @@ func setup(eye: Camera3D, shovel: Node3D):
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(settings_path):
 		config.load(settings_path)
+	weather.select(clampi(config.get_value("view","weather",0),0,5))
 	saves.read(config)
 	set_unlock(saves.unlocked[saves.active])
 	rider_choice.select(clampi(config.get_value("rider","model",0),0,1))
@@ -316,12 +318,14 @@ func inventory(logs: int, scoops: int):
 	open()
 	main.hide()
 	bag.show()
-	var tools := "1   Shovel     •     2   Axe\nChop trees for logs. Choose Wood in the drone." if career.park.axe>=0 or god_mode else "1   Shovel     •     Buy a wooden axe in Bike park / Shop after Opening Day."
+	var species: String = get_parent().decks.species
+	var tools := "1   Shovel     •     2   Axe\nChop trees for logs. Choose the local timber in the drone." if career.park.axe>=0 or god_mode else "1   Shovel     •     Buy a wooden axe in Bike park / Shop after Opening Day."
 	if god_mode:
-		contents.text = "%s\n\nUnlimited logs and dirt    •    One-hit axe\n\n1   Shovel     •     2   Axe     •     B   All designs" % MAPS[current_map]
+		contents.text = "%s\n\nUnlimited %s logs and dirt    •    One-hit axe\n3   Grass cutter     •     4   Pickaxe\n\n1   Shovel     •     2   Axe     •     B   All designs" % [MAPS[current_map],species]
 		return
+	tools += "\n3   Grass cutter     •     4   Pickaxe     /     Shop"
 	var capacity := str(get_parent().scoop_limit)
-	contents.text = "%s\n\nLogs       %d     •     Shovel       %d / %s\n\n%s" % [MAPS[current_map],logs,scoops,capacity,tools]
+	contents.text = "%s\n\n%s logs       %d     •     Shovel       %d / %s\n\n%s" % [MAPS[current_map],species,logs,scoops,capacity,tools]
 
 func close_inventory():
 	bag.hide()
@@ -421,6 +425,7 @@ func save_settings(update_unlock := true) -> Error:
 	config.set_value("display","maximized",maximized)
 	config.set_value("display","resolution",int(resolution.value))
 	config.set_value("view","hud_mode",hud_mode.selected)
+	config.set_value("view","weather",weather.selected)
 	config.set_value("view","fov",slider.value)
 	config.set_value("view","bob",bob.value)
 	config.set_value("view","third_person",third_person.button_pressed)
@@ -525,7 +530,16 @@ func setup_puzzle(panel: PanelContainer):
 	reveal(false)
 	god_toggle.text = "God Mode"
 	god_toggle.toggled.connect(set_god_mode)
-	main.add_child(god_toggle)
+	var row := HBoxContainer.new()
+	main.add_child(row)
+	row.add_child(god_toggle)
+	weather.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for preset in ["Auto","Off","Cloud","Rain","Storm","Snow"]:
+		weather.add_item("Weather   /   "+preset)
+	weather.tooltip_text = "Auto follows the park forecast. Off holds clear daylight. Your career forecast stays unchanged."
+	weather.hide()
+	row.add_child(weather)
+	weather.item_selected.connect(func(_i): save_settings())
 	panel.add_child(puzzle)
 	puzzle.custom_minimum_size.x = 360
 	puzzle.add_theme_constant_override("separation",16)
@@ -584,6 +598,7 @@ func set_unlock(unlocked: bool):
 
 func set_god_mode(enabled: bool):
 	god_mode = enabled
+	weather.visible = enabled
 	hud_mode.set_item_text(1,"HUD    /    Speed only" if enabled else "HUD    /    Speed + objective")
 	hud_mode.set_item_text(2,"HUD    /    Hidden" if enabled else "HUD    /    Objective only")
 	god_toggle.set_pressed_no_signal(enabled)

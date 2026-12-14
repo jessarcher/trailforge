@@ -134,7 +134,7 @@ func prepare():
 		for id in nearby:
 			var other: Plan = nearby[id]
 			if not other.contains(p): continue
-			var h := other.surface(base,p-other.center)
+			var h := other.deck_height(game,p) if feature(id).get("framed",false) else other.surface(base,p-other.center)
 			if mask: h = other.joined_height(h,height,base)
 			if other.recipe[11] and not other.grade_run: h = maxf(h,height)
 			height = h
@@ -275,6 +275,7 @@ func finish():
 		game.packed[i] = masks[j]
 		if masks[j]==2 and game.course and game.course.deck.has(i): game.planks[i] = game.course.deck[i]
 	game.rebuild(cells)
+	game.decks.sync(game)
 	clear()
 	game.notice = "%s removed    •    %s   Undo" % [title,game.controls.label("Undo")]
 	game.notice_time = 3

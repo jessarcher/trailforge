@@ -31,7 +31,7 @@ var stroke_time: float:
 func refresh_tools():
 	Equipment.finish(tools.metal,shovel_tier)
 	Equipment.finish(timber.edge,axe_tier)
-	if axe_tier<0 and timber.equipped: timber.equip(false)
+	timber.refresh_equipment()
 	timber.swing = 0
 	update_pile()
 
@@ -47,9 +47,11 @@ var course: RideCourse
 var map_id := 0
 var grade := 0.072
 var sun := DirectionalLight3D.new()
+var grounds := preload("res://scenery/grounds.gd").new()
 var timber := preload("res://timber.gd").new()
 var parked := {}
 var planks := {}
+var decks := preload("res://scenery/timber_deck.gd").new()
 var blocked := false
 var woodland := preload("res://woodland.gd").new()
 var lawn := FastNoiseLite.new()
@@ -145,6 +147,8 @@ func _ready():
 	rebuild()
 	displayed_extent = EXTENT
 	show_area()
+	add_child(decks)
+	decks.setup(self)
 	add_child(eye)
 	eye.position = spawn_point()
 	eye.rotation.x = -0.36
@@ -200,6 +204,8 @@ func _ready():
 	setup_guide()
 	add_child(pause_menu)
 	add_child(bike)
+	add_child(grounds)
+	grounds.setup(self)
 	add_child(timber)
 	timber.setup(self)
 	eye.make_current()
@@ -293,6 +299,8 @@ func build_meadow_indices():
 
 func rebuild(changes = null, temporary := false):
 	if changes==null:
+		if woodland.meadow: woodland.meadow.invalidate()
+		if grounds.world: grounds.refresh()
 		if meadows.is_empty():
 			for id in chunks.size():
 				var mesh := tile_mesh(id,course!=null and course.on_route(id,TILES))
@@ -309,6 +317,8 @@ func rebuild(changes = null, temporary := false):
 		for tz in range(maxi(0,(z-2)>>TILE_BITS),mini(TILES-1,(z+1)>>TILE_BITS)+1):
 			for tx in range(maxi(0,(x-2)>>TILE_BITS),mini(TILES-1,(x+1)>>TILE_BITS)+1):
 				dirty[tz*TILES+tx] = true
+	if woodland.meadow: woodland.meadow.invalidate(dirty)
+	grounds.refresh(dirty)
 	if park.world and not course:
 		if temporary: park.outline.dirty = true
 		else: park.terrain_edited(dirty)
@@ -322,6 +332,10 @@ func rebuild(changes = null, temporary := false):
 		var col := floori((tree.position.x+FULL_EXTENT)/(TILE*STEP))
 		var row := floori((tree.position.z+FULL_EXTENT)/(TILE*STEP))
 		if dirty.has(row*TILES+col): tree.position.y = elevation(tree.position)-0.12
+
+func floor_height(i: int) -> float:
+	if packed[i]==2 and planks.get(i) is Vector3: return planks[i].z
+	return heights[i]
 
 func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 	var positions := PackedVector3Array()
@@ -337,15 +351,20 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 		@warning_ignore("integer_division")
 		var z := i/N
 		var v := Vector3((x-HALF)*STEP,heights[i],(z-HALF)*STEP)
+		var framed := fine and packed[i]==2 and planks.get(i) is Vector3
+		if framed: v.y = planks[i].z
 		positions.append(v)
 		var dx := heights[maxi(i-1,z*N)]-heights[mini(i+1,z*N+N-1)]
 		var dz := heights[maxi(i-N,0)]-heights[mini(i+N,N*N-1)]
+		if fine and not planks.is_empty():
+			dx = floor_height(maxi(i-1,z*N))-floor_height(mini(i+1,z*N+N-1))
+			dz = floor_height(maxi(i-N,0))-floor_height(mini(i+N,N*N-1))
 		lighting.append(Vector3(dx,2*STEP,dz).normalized())
 		var field := lawn.get_noise_2d(v.x,v.z)*0.58+0.5
 		if fine:
-			board_coords.append(planks.get(i,Vector2.ZERO))
-			board_mask.append(Vector2(1 if packed[i]==2 else 0,0))
-		if packed[i]!=0 or absf(heights[i]-original[i])>0.005:
+			board_coords.append(Vector2.ZERO if framed else planks.get(i,Vector2.ZERO))
+			board_mask.append(Vector2(1 if packed[i]==2 and not framed else 0,0))
+		if (packed[i]!=0 and not framed) or absf(v.y-original[i])>0.005:
 			paint.append(Color("89563e").lerp(Color("c78a60"),field))
 		elif map_id>=5:
 			var palette: Array = Valley.BIOMES[map_id-5]
@@ -353,7 +372,7 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 		elif map_id==1:
 			paint.append(Color("91733900").lerp(Color("d8b96b00"),field))
 		else:
-			paint.append(Color("536f3700").lerp(Color("b6b65400"),field))
+			paint.append(Color("244b2e00").lerp(Color("95aa4800"),field))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
@@ -460,8 +479,8 @@ func stroke(p: Vector3, mode: int) -> bool:
 	update_pile()
 	rebuild(points)
 	swing_mode = mode
+	sound.play_stroke(mode)
 	if mode!=0:
-		sound.play_stroke(mode)
 		tools.scatter(Vector3(p.x,elevation(p),p.z),mode)
 	return true
 
@@ -492,7 +511,7 @@ func _input(event):
 				removal.prepare()
 			return
 		if controls.pressed(event,"Drone") or controls.pressed(event,"Design"): return
-		if controls.pressed(event,"Park") or controls.pressed(event,"Bike lift") or event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_1,KEY_2,KEY_I,KEY_TAB]):
+		if controls.pressed(event,"Park") or controls.pressed(event,"Bike lift") or event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_I,KEY_TAB]):
 			removal.cancel()
 	if event is InputEventKey and event.pressed and not event.echo and not choosing and not view.boarding and not park.active:
 		if event.keycode==KEY_TAB:
@@ -526,6 +545,9 @@ func _input(event):
 		if event.keycode==KEY_I:
 			bike.cancel_hop()
 			pause_menu.inventory(timber.logs,scoops.size())
+			return
+		if not bike.visible and event.keycode in [KEY_3,KEY_4]:
+			timber.select_extra(Equipment.Item.CUTTER if event.keycode==KEY_3 else Equipment.Item.PICK)
 			return
 		if not bike.visible and event.keycode in [KEY_1,KEY_2]:
 			if event.keycode==KEY_2 and axe_tier<0:
@@ -619,6 +641,7 @@ func _input(event):
 			show_guide()
 		update_pile()
 		rebuild(last.cells)
+		if last.has("cost") or last.has("removed"): decks.sync(self)
 
 func show_frame_rate(enabled: bool):
 	fps.visible = enabled
@@ -751,7 +774,8 @@ func tick(dt):
 	tools.set_bucket(shovel,pile,park.bucket,swing)
 	marker.clear_surfaces()
 	if timber.equipped:
-		timber.use_axe(dt)
+		if timber.extra>=0: timber.use_extra(dt)
+		else: timber.use_axe(dt)
 		return
 	var stance := "CROUCH" if controls.active("Crouch") else ("SPRINT" if controls.active("Sprint") else "WALK")
 	var dig_radius := maxf(radius,1.6) if park.bucket else radius
@@ -833,7 +857,7 @@ func preview(choice: int, angle: float, rotating := false):
 	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected,rotating,int(drone.bend.value))
 	if not rotating and not drone.wood.button_pressed:
 		plan.extend_from = Join.preceding(self,plan)
-	blocked = timber.obstructs(plan)
+	blocked = grounds.obstructs(plan) or timber.obstructs(plan)
 	plan.draw(self,wire,true)
 	ink_guide.albedo_color = Color("72edff" if plan.valid and not blocked else "ff745e")
 	if rotating:
@@ -1004,6 +1028,7 @@ func smooth_jump(p: Vector3) -> bool:
 	spare_soil = maxf(0,spare_soil+plan.shape(heights,JumpPlan.PASSES-passes))
 	passes += 1
 	swing_mode = 0
+	sound.play_stroke(0)
 	if passes==JumpPlan.PASSES:
 		plan.finish(self)
 	rebuild(plan.cells+spill)
@@ -1053,7 +1078,7 @@ func set_noclip(enabled: bool):
 	# Surface safely if collisions are restored inside a hill or tree.
 	feet = maxf(feet,elevation(eye.position))
 	eye.position.y = feet+view_height
-	while tree_contact(eye.position,0.25):
+	while tree_contact(eye.position-Vector3.UP*view_height,0.25):
 		feet += 0.5
 		eye.position.y = feet+view_height
 
@@ -1093,7 +1118,7 @@ func move_player(dt: float, crouch: bool):
 	eye.position += direction.normalized().rotated(Vector3.UP,eye.rotation.y)*dt*speed
 	eye.position.x = clampf(eye.position.x,1-EXTENT,EXTENT-1)
 	eye.position.z = clampf(eye.position.z,1-EXTENT,EXTENT-1)
-	if tree_contact(eye.position,0.25): eye.position = previous
+	if tree_contact(eye.position-Vector3.UP*view_height,0.25): eye.position = previous
 	var floor_y := elevation(eye.position)
 	if grounded and feet-floor_y<0.16:
 		feet = floor_y
@@ -1172,7 +1197,9 @@ func stop_ride(animate := true):
 
 func reset_map():
 	removal.cancel()
-	if course: career.clear_extras(map_id)
+	if course:
+		career.clear_extras(map_id)
+		career.park.grounds.erase(map_id)
 	set_flight(false)
 	if not switching and not course:
 		park.reset_map()
@@ -1181,6 +1208,8 @@ func reset_map():
 	stop_ride(false)
 	timber.equip(false)
 	timber.logs = 0
+	decks.clear()
+	decks.select_species(map_id)
 	planks.clear()
 	drone.wood.set_pressed_no_signal(false)
 	clear_design()
@@ -1286,6 +1315,7 @@ func switch_map(index: int):
 	clear_design()
 	if course:
 		career.clear_extras(map_id)
+		career.park.grounds.erase(map_id)
 		course.free()
 		course = null
 	else:
@@ -1338,6 +1368,9 @@ func switch_map(index: int):
 	notice = "Welcome back to "+pause_menu.MAPS[index]
 
 func refresh_tiles(tiles: Array):
+	decks.sync(self)
+	grounds.refresh()
+	if woodland.meadow: woodland.meadow.invalidate(tiles)
 	for id in tiles:
 		detailed[id] = true
 		chunks[id].mesh = tile_mesh(id,true)
@@ -1346,7 +1379,7 @@ func refresh_tiles(tiles: Array):
 	update_pile()
 
 func tree_contact(p: Vector3, body_radius: float) -> bool:
-	return timber.nearby(p,body_radius+0.25)>=0
+	return timber.nearby(p,body_radius+0.25)>=0 or grounds.collision(p,body_radius)>=0
 
 # Longitudinal / lateral friction multiplier and rolling drag in m/s².
 func tyre_surface(p: Vector3) -> Vector2:
@@ -1394,13 +1427,14 @@ func build_timber():
 	record_build()
 	clear_design()
 	wait_release = true
-	notice = "Timber build complete    •    Unlimited logs" if pause_menu.god_mode else "Timber build complete    •    %d logs left" % timber.logs
+	notice = decks.species+" build complete    •    "+("Unlimited logs" if pause_menu.god_mode else "%d logs left" % timber.logs)
 	notice_time = 3
 
 func record_build():
 	plan.recipe[11] = int(history.back().has("cost"))
 	var sandbox := course!=null or pause_menu.god_mode
 	history.back().feature = career.complete(map_id,plan,sandbox)
+	if plan.recipe[11]: decks.build(self,plan,history.back().feature)
 	if plan.extend_from>=0 and plan.merge and not plan.recipe[11]:
 		var joint := Join.make(self,plan.extend_from,history.back().feature)
 		if not joint.is_empty(): Join.apply(self,joint)

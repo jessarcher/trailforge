@@ -65,3 +65,73 @@ static func race_plate(b, bars: Vector3):
 	else:
 		ink(plate,[Vector2(0,0),Vector2(106,0),Vector2(106,101),Vector2(46,134),Vector2(46,154),Vector2(106,154),Vector2(106,196),Vector2(0,196),Vector2(0,110),Vector2(60,76),Vector2(60,42),Vector2(0,42)],0,b.webbing)
 		ink(plate,[Vector2(0,0),Vector2(46,0),Vector2(46,104),Vector2(64,104),Vector2(64,0),Vector2(107,0),Vector2(107,196),Vector2(64,196),Vector2(64,145),Vector2(0,145)],125,b.webbing)
+
+# Vector sidewall lettering follows the tyre arc. Both faces are part of
+# the spinning wheel mesh, so the lettering can't billboard or slide.
+static func side_print(b, hub: Node3D):
+	var outlines := [
+		[0,0, 8,0, 8,2, 3,2, 3,4, 7,4, 7,6, 3,6, 3,10, 0,10],
+		[10,0, 19,0, 19,10, 10,10, 10,5, 13,5, 13,8, 16,8, 16,2, 13,2, 13,4.8, 10,4.8],
+		[21,0, 29,0, 30,1, 30,5, 28,6, 31,10, 27,10, 24,6, 24,10, 21,10, 21,4, 27,4, 27,2, 21,2],
+		[33,0, 42,0, 42,2, 36,2, 36,8, 39,8, 39,6, 37,6, 37,4, 42,4, 42,10, 33,10],
+		[44,0, 52,0, 52,2, 47,2, 47,4, 51,4, 51,6, 47,6, 47,8, 52,8, 52,10, 44,10]]
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var triangles := PackedInt32Array()
+	for side in [-1,1]:
+		for turn in [0.53,0.53+PI]:
+			for glyph in outlines:
+				var path := PackedVector2Array()
+				var base := points.size()
+				for k in range(0,glyph.size(),2):
+					var y: float = glyph[k+1]
+					var x: float = glyph[k]+(5-y)*0.19
+					path.append(Vector2(x,y))
+					var angle: float = turn-side*(x-26)*0.0072
+					var r: float = b.radius-0.033+(5-y)*0.0022
+					points.append(Vector3(0.0317*side,r*cos(angle),r*sin(angle)))
+					normals.append(Vector3.RIGHT*side)
+				var indices := Geometry2D.triangulate_polygon(path)
+				if side<0: indices.reverse()
+				for i in indices: triangles.append(i+base)
+	preload("shape.gd").surface(hub,points,normals,[],triangles,b.decal)
+
+static func valve(b,hub: Node3D):
+	var reach: float = b.radius-0.075
+	var out := Vector3(0,-0.48,0.877).normalized()
+	b.tube(hub,out*reach,out*(reach-0.031),0.0036,b.alloy)
+	b.tube(hub,out*(reach-0.024),out*(reach-0.036),0.0048,b.decal)
+	b.tube(hub,out*reach,out*(reach-0.009),0.007,b.rubber)
+
+static func fork_arch(b):
+	# Attached to the lowers, with room above the centre tread even as
+	# the fork compresses. The bridge turns with the front wheel.
+	var pivot: Node3D = b.wheels[0]
+	var last := Vector3.ZERO
+	for i in 13:
+		var a := PI*i/12
+		var point := Vector3(0.064*cos(a),b.radius-0.032+0.068*sin(a),0.126)
+		if i: b.tube(pivot,last,point,0.014,b.rubber)
+		last = point
+	for side in [-1,1]:
+		var shoulder := Vector3(0.064*side,b.radius-0.032,0.126)
+		b.tube(pivot,shoulder,Vector3(0.064*side,b.radius-0.095,0.093),0.014,b.rubber)
+		b.tube(pivot,shoulder,shoulder+Vector3.RIGHT*side*0.017,0.006,b.alloy)
+	preload("shape.gd").batch(pivot)
+
+# The two chain runs are already articulated between the chainring and
+# rear mechanism. Attach the outer plates in each run's local coordinates.
+static func chain(b):
+	for i in 2:
+		var group := MultiMeshInstance3D.new()
+		var batch := MultiMesh.new()
+		var plate := BoxMesh.new()
+		plate.size = Vector3(0.011,0.033,0.007)
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = plate
+		batch.instance_count = 21
+		for j in 21:
+			batch.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3(0,(j+0.5)/21-0.5,0)))
+		group.multimesh = batch
+		group.material_override = b.alloy
+		b.links[i][0].add_child(group)
