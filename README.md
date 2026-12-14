@@ -190,6 +190,14 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 
 Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys. You start with **1–6**, including Landing. Opening Day unlocks 7 and 8. After School Jam unlocks More.
 
+**Make a 180° berm.** Finish one dirt berm, then press **B → J** and click it. The arrow shows the exit. Choose **Continue berm** or press **T** to put a matching quarter turn there. Leave **Join bank** on, press **Enter**, then fill and pack the outline as usual. The bank stays raised through the middle of the turn. For a manually placed second berm, press **M** when the preview offers **Join bank**.
+
+**Merge two finished builds.** Press **B → J** or click **Merge builds** in the top right. Click two touching or overlapping dirt features. If they overlap, click an exposed part of each. Fly around the preview, then press **Enter** to keep the join, **Choose again** to try another pair or **Esc** to cancel. **Z** undoes the join and keeps both builds. Merging reshapes existing dirt without awarding another build. Timber, built-in tracks and older untracked patches can't be selected.
+
+| Two touching berms | Continuous bank preview |
+| --- | --- |
+| ![Two tapers meeting at ground level](docs/berm-before.jpg) | ![Same turn with a raised outer bank through the join](docs/berm-merged.jpg) |
+
 **Remove a finished build.** On foot, equip the shovel with **1**, aim at a finished feature and press **X**. Check the orange outline. If several builds overlap, **right-click** to cycle through them before digging. Hold **left mouse** to dig out the feature and restore the original terrain, including the natural slope. **X** cancels midway and **Z** undoes a completed removal. On older God Mode saves the outline can cover a whole connected patch because those saves didn’t track separate builds.
 
 ![More trail designs and lip steepness in free camera mode](docs/drone.png)

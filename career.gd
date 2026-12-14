@@ -14,6 +14,7 @@ var pending := {}
 var features := {}
 # God Mode builds can be removed without counting towards the season.
 var extras := {}
+var joins := []
 var local_rides := [0,0,0]
 var path := "user://trailforge-v1.save"
 var dirty := false
@@ -61,6 +62,7 @@ func undo(map: int, id: int):
 		dirty = true
 
 func clear_extras(map: int):
+	joins = joins.filter(func(p): return p.map!=map)
 	for id in extras.keys():
 		if extras[id].map==map: extras.erase(id)
 
@@ -114,6 +116,7 @@ func snapshot(world):
 	var mask := PackedByteArray()
 	var tiles: Array = world.detailed.keys()
 	var terrain: PackedFloat32Array = world.removal.saved_heights(world.heights)
+	terrain = world.drone.joiner.saved_heights(terrain)
 	for id in tiles:
 		var base: int = (id%world.TILES)*world.TILE+floori(float(id)/world.TILES)*world.TILE*world.N
 		for row in world.TILE+1:
@@ -155,6 +158,7 @@ func load_game() -> int:
 	pending = data.pending
 	features = data.get("features",{})
 	extras = data.get("extras",{})
+	joins = data.get("joins",[])
 	# Slots from the original career only tracked the total. Credit rides
 	# where the venue is known, and any completed legacy final trails.
 	local_rides = data.get("local_rides",[ridden if stage<=1 else 0,0,0])
@@ -182,7 +186,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"club":club,"extras":extras,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
+			"club":club,"extras":extras,"joins":joins,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:

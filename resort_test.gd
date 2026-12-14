@@ -32,6 +32,7 @@ func run():
 	g.set_process(false)
 	g._process(0)
 	check_removal(g)
+	check_joins(g)
 	g.career = load("res://career.gd").new()
 	g.career.path = ""
 	m.career = g.career
@@ -259,4 +260,56 @@ func check_removal(g):
 	r.begin(at)
 	dig_passes(g,8)
 	check(g.heights==ground and not r.active,"Clear old untracked patch")
+	g.reset_map()
+
+func check_joins(g):
+	var j = g.drone.joiner
+	var c = g.career
+	for kind in [3,4]:
+		build_at(g,kind,Vector3.ZERO,0.37)
+		var a = g.removal.shape(g.removal.feature(c.serial))
+		var original = g.heights.duplicate()
+		press(g,KEY_B)
+		press(g,KEY_J)
+		j.choose(a.center)
+		press(g,KEY_T)
+		var b = g.plan
+		check(b.extend_from==c.serial and b.merge and a.trail_point(0,1).distance_to(b.trail_point(0,0))<0.001,"Continue "+g.JumpPlan.NAMES[kind]+" with matching tangent")
+		press(g,KEY_ENTER)
+		g.spare_soil = 10
+		for step in g.JumpPlan.PASSES: g.smooth_jump(b.center)
+		var joined = g.heights.duplicate()
+		var minimum := INF
+		for step in range(-10,11):
+			var p: Vector3 = a.trail_point(0.55,1+step*0.03) if step<0 else b.trail_point(0.55,step*0.03)
+			minimum = minf(minimum,g.elevation(p)-g.elevation(p,g.original))
+		check(minimum>0.94 and c.joins.size()==1,"Continuous wall through the apex")
+		press(g,KEY_Z)
+		var unjoined = g.heights.duplicate()
+		check(c.joins.is_empty() and unjoined!=joined,"Undo join keeps both turns")
+		press(g,KEY_B)
+		press(g,KEY_J)
+		j.choose(b.center)
+		j.choose(a.center)
+		check(g.heights==joined and j.saved_heights(g.heights)==unjoined,"Reverse selection and preview save isolation")
+		press(g,KEY_ESCAPE)
+		check(g.choosing and g.heights==unjoined,"Back cancels the preview")
+		press(g,KEY_J)
+		j.choose(a.center)
+		j.choose(b.center)
+		press(g,KEY_ENTER)
+		check(g.heights==joined and c.features.size()==2 and not g.choosing,"Merge finished builds without extra credit")
+		g.removal.begin(b.center)
+		dig_passes(g,8)
+		check(g.heights==original and c.joins.is_empty(),"Removing one turn restores the original taper")
+		press(g,KEY_Z)
+		check(g.heights==joined and c.joins.size()==1,"Undo removal restores the bank")
+		g.reset_map()
+	build_at(g,0,Vector3.ZERO)
+	var id: int = c.serial
+	build_at(g,1,Vector3(0,0,10))
+	check(g.Join.make(g,id,c.serial).is_empty(),"Cannot join separated features")
+	build_at(g,0,Vector3(0,0,-1.4))
+	var patch: Dictionary = g.Join.make(g,id,c.serial)
+	check(not patch.is_empty() and not patch.banked,"Blend two overlapping rollers")
 	g.reset_map()

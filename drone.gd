@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const Plan = preload("res://jump_plan.gd")
 const Course = preload("res://flow_line.gd")
+var joiner := preload("res://join_menu.gd").new()
 var pace := OptionButton.new()
 var examples := OptionButton.new()
 var camera := Camera3D.new()
@@ -163,6 +164,7 @@ func setup(world):
 	info.custom_minimum_size = Vector2(905,90)
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_theme_font_size_override("font_size",16)
+	joiner.setup(self)
 
 func use_example(index: int):
 	examples.select(0)
@@ -238,6 +240,7 @@ func dimensions() -> Vector3:
 	return Vector3(knobs[1].value,knobs[2].value,knobs[3].value)/100.0
 
 func refresh(plan: Plan):
+	if joiner.active: return
 	if not visible:
 		show()
 		camera.environment = game.eye.environment
@@ -266,7 +269,8 @@ func refresh(plan: Plan):
 	captions[5].visible = knobs[5].visible
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
-	game.merge_button.visible = plan.overlaps and plan.kind!=Plan.HOLE
+	game.merge_button.text = "Join bank   [M]" if plan.extend_from>=0 else "Merge surfaces   [M]"
+	game.merge_button.visible = (plan.overlaps or plan.extend_from>=0) and plan.kind!=Plan.HOLE
 	wood.visible = game.level()>0 and plan.kind!=Plan.HOLE
 	var timber_build := wood.visible and wood.button_pressed
 	wood.text = "Wood    •    %d / %d logs" % [game.timber.logs,plan.log_cost()]
@@ -291,6 +295,8 @@ func refresh(plan: Plan):
 		elif game.career.Check.crowded(game.career.features,route.builds,plan.center.z):
 			check = "Move 1.25 m apart downhill"
 		info.text = "%s    /    %s    •    %.1f m long    /    %s" % [check,Plan.NAMES[plan.kind],plan.size.z,soil]
+	if plan.extend_from>=0:
+		info.text = ("Matching berm    /    Fill and pack to join the bank" if plan.merge else "Matching berm    /    M   Join bank") + "    •    "+soil
 	if game.blocked: info.text = "Tree in the way. Move the outline or cut the tree with the axe."
 	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."
@@ -383,9 +389,15 @@ func pointer(event):
 		if not event.pressed:
 			if event.button_index==dragging: release_pointer()
 			return
+		if joiner.active:
+			if joiner.panel.get_global_rect().has_point(event.position): return
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				joiner.choose(ground_at(event.position))
+				return
+		elif joiner.open.get_global_rect().has_point(event.position): return
 		if pace.visible and pace.get_global_rect().has_point(event.position): return
 		if examples.visible and examples.get_global_rect().has_point(event.position): return
-		if dragging!=0 or panel.get_global_rect().has_point(event.position): return
+		if dragging!=0 or (panel.visible and panel.get_global_rect().has_point(event.position)): return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var step := clampf(camera.position.distance_to(game.anchor)*0.12,0.4,6)
@@ -420,6 +432,7 @@ func move_outline(point: Vector3):
 	if old!=game.anchor: game.preview(game.plan.kind,game.heading,turn_key!=KEY_NONE)
 
 func close():
+	if joiner.active: joiner.close()
 	turn_key = KEY_NONE
 	more.hide()
 	if not visible: return

@@ -1,5 +1,6 @@
 extends Node3D
 
+const Join = preload("res://trail_join.gd")
 const Valley = preload("res://resort/valley.gd")
 const HALF = 768
 const N = 2*HALF+1
@@ -594,7 +595,10 @@ func _input(event):
 		cooldown = stroke_time
 	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
-		if last.has("removed"): removal.restore(last)
+		if last.has("joint"):
+			career.joins.erase(last.joint)
+			career.dirty = true
+		elif last.has("removed"): removal.restore(last)
 		else: career.undo(map_id,last.get("feature",-1))
 		for j in last.cells.size():
 			var i: int = last.cells[j]
@@ -827,13 +831,17 @@ func preview(choice: int, angle: float, rotating := false):
 	heading = angle
 	drone.snap_anchor()
 	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected,rotating)
+	if not rotating and not drone.wood.button_pressed:
+		plan.extend_from = Join.preceding(self,plan)
 	blocked = timber.obstructs(plan)
 	plan.draw(self,wire,true)
 	ink_guide.albedo_color = Color("72edff" if plan.valid and not blocked else "ff745e")
 	if rotating:
 		drone.turn_preview(plan)
 		return
-	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
+	if (not plan.overlaps and plan.extend_from<0) or choice==JumpPlan.HOLE:
+		merge_button.set_pressed_no_signal(false)
+		plan.merge = false
 	show_guide()
 
 func show_guide():
@@ -903,6 +911,12 @@ func menu_input(event):
 		drone.finish_turn()
 		return
 	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
+		if drone.joiner.active:
+			drone.joiner.key(event.keycode)
+			return
+		if event.keycode==KEY_J:
+			drone.joiner.begin()
+			return
 		if event.keycode==KEY_9:
 			drone.toggle_more()
 			return
@@ -1380,6 +1394,9 @@ func record_build():
 	plan.recipe[11] = int(history.back().has("cost"))
 	var sandbox := course!=null or pause_menu.god_mode
 	history.back().feature = career.complete(map_id,plan,sandbox)
+	if plan.extend_from>=0 and plan.merge and not plan.recipe[11]:
+		var joint := Join.make(self,plan.extend_from,history.back().feature)
+		if not joint.is_empty(): Join.apply(self,joint)
 	if sandbox: return
 	resort.built(plan,history.back().has("cost"))
 	career.save(self)

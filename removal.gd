@@ -16,6 +16,7 @@ var target := PackedFloat32Array()
 var masks := PackedByteArray()
 var edge := PackedInt32Array()
 var point := Vector3.ZERO
+var affected := []
 
 func index_at(p: Vector3) -> int:
 	return (roundi(p.z/game.STEP)+game.HALF)*game.N+roundi(p.x/game.STEP)+game.HALF
@@ -76,6 +77,12 @@ func prepare():
 	var nearby := {}
 	var protected := []
 	var bounds: Rect2 = feature(feature_id).box.grow(game.STEP) if feature_id>=0 else Rect2()
+	affected.clear()
+	for patch in game.career.joins:
+		if patch.map==game.map_id and feature_id in [patch.a,patch.b]:
+			affected.append(patch)
+			var partner: int = patch.a if patch.b==feature_id else patch.b
+			bounds = bounds.merge(feature(partner).box.grow(game.STEP))
 	for source in [game.career.features,game.career.extras]:
 		for id in source:
 			var other: Dictionary = source[id]
@@ -101,6 +108,10 @@ func prepare():
 				if shape_to_remove and not shape_to_remove.contains(p): continue
 				if not shape_to_remove and not feature(feature_id).box.grow(0.001).has_point(Vector2(p.x,p.z)): continue
 				if outside_boxes(p,protected): region[i] = true
+	# A continuous bank changes both ends. Restore the surviving end's
+	# original taper even where it lies outside the removed piece.
+	for patch in affected:
+		for i in patch.cells: region[i] = true
 	if region.is_empty():
 		clear()
 		game.notice = "Shared ground protected. Aim at a separate section."
@@ -132,6 +143,15 @@ func prepare():
 		masks[j] = mask
 		for side in 4:
 			if not region.has(i+offsets[side]): edge.append(i*4+side)
+	# Keep other joins, including one underneath a removed crossing.
+	if not game.career.joins.is_empty():
+		for j in cells.size(): region[cells[j]] = j
+		for patch in game.career.joins:
+			if patch.map!=game.map_id or feature_id in [patch.a,patch.b]: continue
+			for k in patch.cells.size():
+				var i: int = patch.cells[k]
+				if region.has(i) and masks[region[i]]==1:
+					target[region[i]] = patch.y[k]
 	active = true
 	progress = 0
 	draw()
@@ -238,6 +258,8 @@ func finish():
 	last.y = before
 	last.removed = feature_id
 	last.deck = {}
+	last.joins = affected.duplicate()
+	for patch in affected: c.joins.erase(patch)
 	if feature_id>=0:
 		last.record = feature(feature_id)
 		last.sandbox = c.extras.has(feature_id)
@@ -262,6 +284,7 @@ func restore(last: Dictionary):
 	var c = game.career
 	c.dirty = true
 	game.planks.merge(last.deck,true)
+	c.joins.append_array(last.joins)
 	if last.removed<0: return
 	var source: Dictionary = c.extras if last.sandbox else c.features
 	source[last.removed] = last.record

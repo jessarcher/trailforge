@@ -50,6 +50,7 @@ var overlaps := false
 var merge := false
 var bias := 0.0
 var recipe := []
+var extend_from := -1
 var lip := 1.0
 
 func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST, outline_only := false):
@@ -189,14 +190,16 @@ func cut(x: float) -> float:
 func mound(t: float, start: float, crest: float, end: float) -> float:
 	return ramp((t-start)/(crest-start))*cut((end-t)/(end-crest))
 
+func bank(u: float) -> float:
+	var face_ratio := clampf((u+1)/1.58,0,1)
+	return size.y*smoothstep(0,1,face_ratio*face_ratio)*(1-smoothstep(0.58,1,u))
+
 func profile(u: float,t: float) -> float:
 	# Monotonic remap moves the crest without breaking the end tangents.
 	t -= bias*t*(1-t)
 	if turn!=0:
 		# Gentle entry, rising riding face, rounded crest and short backslope.
-		var bank_face := clampf((u+1)/1.58,0,1)
-		var bank := smoothstep(0,1,bank_face*bank_face)*(1-smoothstep(0.58,1,u))
-		return size.y*bank*smoothstep(0,0.32,minf(t,1-t))
+		return bank(u)*smoothstep(0,0.32,minf(t,1-t))
 	var shape := 0.0
 	match kind:
 		TRAIL: shape = smoothstep(0,0.12,minf(t,1-t))
@@ -291,6 +294,9 @@ func wire_point(world, u: float, t: float) -> Vector3:
 	var i: int = z*world.N+x
 	if world.packed[i]!=0:
 		p.y = joined_height(p.y,foundation(world,i),world.original[i])
+	if merge and extend_from>=0 and t<0.56:
+		var bank_y: float = world.elevation(p,world.original)+bank(u)*smoothstep(0,0.32,1-t+bias*t*(1-t))
+		p.y = lerpf(p.y,bank_y,1-smoothstep(0.32,0.56,t))
 	p.y += 0.035
 	return p
 
