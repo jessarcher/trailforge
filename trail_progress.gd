@@ -51,7 +51,7 @@ func refresh(world,screen: Vector2):
 	if course:
 		key.append_array([course.sector,roundi(course.station),world.bike.visible])
 	else:
-		key.append_array([c.stage,c.built,c.ridden,c.serial,c.pending.size(),c.park.stamps.size(),world.choosing,world.controls.keys["Park"],world.controls.keys["Drone"],world.pause_menu.god_mode,c.toast_time>0,c.toast])
+		key.append_array([c.stage,c.built,c.ridden,c.serial,c.features.size(),world.bike.visible,c.pending.size(),c.park.stamps.size(),world.choosing,world.controls.keys["Park"],world.controls.keys["Drone"],world.pause_menu.god_mode,c.toast_time>0,c.toast])
 	if world.park.active: key.append_array([world.park.mode,world.park.countdown,world.park.elapsed])
 	if last==key: return
 	last = key
@@ -68,7 +68,6 @@ func refresh(world,screen: Vector2):
 	title.text = goal[0]
 	detail.text = goal[1]
 	count.text = "%d / %d" % [goal[2],goal[3]] if not world.pause_menu.god_mode else "∞"
-	if world.park.mode==world.park.Mode.RECORD: count.text = "%d / %d m" % [goal[2],goal[3]]
 	if course: count.text = "%d / %d m" % [goal[2],goal[3]]
 	bar.max_value = goal[3]
 	bar.value = goal[2]

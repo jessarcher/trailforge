@@ -7,7 +7,9 @@ var stage := 0
 var ridden := 0
 var built := 0
 var serial := 0
+const Check = preload("res://trail_check.gd")
 var pending := {}
+var features := {}
 var local_rides := [0,0,0]
 var path := "user://trailforge-v1.save"
 var dirty := false
@@ -15,7 +17,7 @@ var toast := ""
 var toast_time := 0.0
 var archived := {}
 var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"power":false,
-	"shovel":0,"axe":-1,"medals":[0,0,0,0],"intro":false}
+	"sizes":[100,100,100,100],"shovel":0,"axe":-1,"medals":[0,0,0,0],"intro":false}
 
 func available(index: int) -> bool:
 	return index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]
@@ -31,15 +33,24 @@ func complete(map: int, plan) -> int:
 	# Store a compact footprint, independent of the editor's undo stack.
 	pending[serial] = {"map":map,"center":plan.center,"forward":plan.forward,"size":plan.size,
 		"turn":plan.turn,"radius":plan.bend_radius,"distance":0.0}
+	features[serial] = {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan)}
+	Check.survey(self,map)
 	return serial
 
 func undo(map: int, id: int):
+	if features.has(id) and features[id].map==map:
+		features.erase(id)
+		Check.survey(self,map)
+		dirty = true
 	if pending.has(id) and pending[id].map==map:
 		pending.erase(id)
 		built -= 1
 		dirty = true
 
 func reset_map(map: int):
+	park.routes.erase(map)
+	for id in features.keys():
+		if features[id].map==map: features.erase(id)
 	for id in pending.keys():
 		if pending[id].map==map: undo(map,id)
 	dirty = true
@@ -120,6 +131,7 @@ func load_game() -> int:
 	ridden = data.ridden
 	serial = data.serial
 	pending = data.pending
+	features = data.get("features",{})
 	# Slots from the original career only tracked the total. Credit rides
 	# where the venue is known, and any completed legacy final trails.
 	local_rides = data.get("local_rides",[ridden if stage<=1 else 0,0,0])
@@ -129,6 +141,11 @@ func load_game() -> int:
 	archived = data.maps
 	var saved: Dictionary = data.get("park",{})
 	park.merge(saved,true)
+	if not saved.has("sizes"):
+		park.legacy_routes = park.routes
+		park.routes = {}
+	for map in 3:
+		if available(map): Check.survey(self,map)
 	# Grandfather equipment from careers where land unlocked the tools.
 	if not saved.has("shovel"):
 		park.shovel = [0,1,2,2,3][stage]
@@ -141,7 +158,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"pending":pending,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
+			"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:

@@ -244,13 +244,14 @@ func refresh(plan: Plan):
 	browse.disabled = game.level()<2
 	for i in choices.size():
 		choices[i].disabled = i>=game.career.DESIGN_COUNT[game.level()]
-		choices[i].tooltip_text = "Unlock after 5 builds and a ride" if choices[i].disabled else ""
+		choices[i].tooltip_text = "Win Opening Day" if choices[i].disabled else ""
 		choices[i].set_pressed_no_signal(i==plan.kind)
 		choices[i].modulate = Color("ffda91") if i==plan.kind else Color.WHITE
 	var labels := ["Scale","Width","Depth" if plan.kind==Plan.HOLE else "Height","Length","Crest position" if plan.kind!=Plan.HOLE else "Dip position","Lip steepness"]
 	browse.text = "9    More…   /   "+Plan.NAMES[plan.kind] if plan.kind>=Plan.BASIC_COUNT else "9    More…"
-	if browse.disabled: browse.text = "More   •   Ride 25 builds to unlock"
-	pace.visible = plan.kind in Plan.TRAIL_RUNS
+	if browse.disabled: browse.text = "More   •   Win After School Jam"
+	pace.position.x = 716 if game.pause_menu.god_mode else 338
+	pace.visible = plan.kind in Plan.TRAIL_RUNS and not more.visible
 	knobs[3].tooltip_text = "Going long? Add length to soften the takeoff and stretch the landing." if plan.kind in Plan.TRAIL_RUNS else ""
 	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE,Plan.TRAIL]
 	captions[5].visible = knobs[5].visible
@@ -273,6 +274,14 @@ func refresh(plan: Plan):
 		soil = "Wood    •    %d logs" % plan.log_cost() if shortfall<=0 else "Need %d more logs" % shortfall
 	if timber_build and game.pause_menu.god_mode: soil = "Wood   •   Unlimited"
 	info.text = "%s    /    %.2f m wide    •    %.2f m long    •    %.2f m %s    /    %s" % [Plan.NAMES[plan.kind],plan.size.x,plan.size.z,plan.size.y,"deep" if plan.kind==Plan.HOLE else "high",soil]
+	if game.park.allowed and game.park.route.has("area"):
+		var check := "Inside gold"
+		var route: Dictionary = game.park.route
+		if not route.area.encloses(game.career.Check.footprint(plan)):
+			check = "Outside gold — resize in Trail area"
+		elif game.career.Check.crowded(game.career.features,route.builds,plan.center.z):
+			check = "Move 1.25 m apart downhill"
+		info.text = "%s    /    %s    •    %.1f m long    /    %s" % [check,Plan.NAMES[plan.kind],plan.size.z,soil]
 	if game.blocked: info.text = "Tree in the way. Move the outline or cut the tree with the axe."
 	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."

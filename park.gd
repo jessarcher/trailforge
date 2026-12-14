@@ -1,6 +1,6 @@
 extends Node
 
-enum Mode { IDLE, RECORD, RACE, GUEST }
+enum Mode { IDLE, RACE, GUEST }
 const Season = preload("res://season.gd")
 var headliner := -1
 var bells := 0
@@ -8,19 +8,18 @@ var result_card := {}
 var chime := AudioStreamPlayer.new()
 const GUESTS := ["Mia   /   Learner","Kai   /   Local","Zoe   /   Pro"]
 const PACES := [7.5,11.5,16.5]
-const MIN_RUN := 20.0
 const LENGTHS := [60,85,110]
 const JOBS := [
-	["Ribbon cutting","Record a ride of at least 20 m",120],
+	["Ribbon cutting","A guest lands a jump and finishes",120],
 	["First tracks","Finish a timed lap through every gate",100],
-	["Green circle","Mia finishes with no jump over 0.5 s",150],
+	["First flight","Mia lands a jump and finishes",150],
 	["Let it roll","Finish a lap without touching the brakes",130],
-	["Local favourite","Kai finishes your trail",140],
+	["Local favourite","Kai lands a jump and finishes",140],
 	["Wheels up","Land a jump with at least 0.45 s in the air",150],
 	["Chase yourself","Beat your best lap by 0.15 s",160],
-	["Trail crew","Record a long route",200],
+	["Trail crew","A guest passes a long trail",200],
 	["Double trouble","Land two jumps of 0.35 s or longer in a lap",210],
-	["Pro inspection","Zoe finishes a long route",240],
+	["Pro inspection","Zoe lands a jump on a long route and finishes",240],
 	["Full circle","Land a 360° or bigger spin in a lap",300],
 	["Park Cup","Beat Zoe on a long route after 7 contracts",500]]
 const Equipment = preload("res://equipment.gd")
@@ -44,8 +43,7 @@ var profile := 0
 var target_index := 0
 var stuck := 0.0
 var hard_corner := 0.0
-var fastest_at := 0.0
-var highest_speed := 0.0
+var outline := preload("res://park_outline.gd").new()
 var split := ""
 var show_ghost := true
 var message := ""
@@ -66,6 +64,9 @@ var bucket: bool:
 func setup(game):
 	world = game
 	add_child(visuals)
+	add_child(outline)
+	outline.setup(game)
+	prepare_area()
 	add_child(chime)
 	chime.process_mode = Node.PROCESS_MODE_ALWAYS
 	chime.volume_db = -11
@@ -73,6 +74,22 @@ func setup(game):
 	world.bike.jump_landed.connect(landed)
 	world.bike.spin_landed.connect(func(degrees):
 		if mode==Mode.RACE and degrees>=360: spun = true)
+
+func prepare_area():
+	if world.course: return
+	world.career.Check.survey(world.career,world.map_id)
+	outline.dirty = true
+	world.progress.last = []
+
+func resize_area(percent: int):
+	if not allowed or active: return
+	var chapter: int = 0 if world.level()==0 else world.map_id+1
+	percent = clampi(percent,75,125)
+	if data.sizes[chapter]==percent: return
+	data.sizes[chapter] = percent
+	prepare_area()
+	message = "Area resized. Your builds stay in place. Test the new line again."
+	world.career.dirty = true
 
 func has(job: int) -> bool:
 	return data.stamps.has(world.map_id*JOBS.size()+job)
@@ -154,6 +171,19 @@ func reset_map():
 		world.career.dirty = true
 	message = ""
 
+# A test ride only approves the terrain the guest actually rode.
+func terrain_edited(tiles: Dictionary):
+	outline.dirty = true
+	if route.is_empty() or not (route.has("review0") or route.has("review1") or route.has("review2")): return
+	for point in route.points:
+		var col := floori((point.x+world.FULL_EXTENT)/(world.TILE*world.STEP))
+		var row := floori((point.z+world.FULL_EXTENT)/(world.TILE*world.STEP))
+		if tiles.has(row*world.TILES+col):
+			world.career.Check.clear_tests(route)
+			world.progress.last = []
+			message = "Trail changed. Send your guest again to check the new line."
+			return
+
 func spawn_at(at: Vector3, yaw: float):
 	var menu = world.pause_menu
 	if not world.bike.visible:
@@ -176,15 +206,13 @@ func ready_for(chapter: int) -> bool:
 
 func begin(which: int, visitor := 0, chapter := -1) -> bool:
 	if chapter!=-1 and (which!=Mode.RACE or not ready_for(chapter)): return false
-	if not allowed or active or (which!=Mode.RECORD and route.is_empty()): return false
+	if not allowed or active or route.is_empty(): return false
 	var bike = world.bike
-	var at: Vector3 = bike.position if bike.visible else world.eye.position
-	var yaw: float = bike.yaw if bike.visible else world.eye.rotation.y
-	if which!=Mode.RECORD:
-		at = route.points[0]
-		yaw = route.yaw
+	var at: Vector3 = route.points[0]
+	at.y = world.elevation(at)
+	var yaw: float = route.yaw
 	if world.tree_contact(at,0.32):
-		message = "Clear the tree at the start or move the start gate."
+		message = "Chop the tree at the start gate with the axe."
 		return false
 	if which==Mode.GUEST:
 		profile = visitor
@@ -217,7 +245,6 @@ func begin(which: int, visitor := 0, chapter := -1) -> bool:
 	cash_earned = 0
 	countdown = 2.0
 	stuck = 0
-	highest_speed = 0
 	hard_corner = 0
 	target_index = 0
 	split = ""
@@ -227,18 +254,17 @@ func begin(which: int, visitor := 0, chapter := -1) -> bool:
 		"poses":[],"length":0.0,"result":0.0,"gates":PackedInt32Array(),"splits":PackedFloat32Array(),
 		"preset":world.pause_menu.presets.selected,"person":bike.model.rider_id,"fit":bike.model.fit}
 	if mode!=Mode.GUEST: sample(bike)
-	if mode!=Mode.RECORD:
-		gates = route.gates
-		for i in gates.size():
-			var k := gates[i]
-			var p: Vector3 = route.points[k]
-			var finish := i==gates.size()-1
-			var banner: String = Season.NAME[chapter].to_upper() if chapter>=0 else "FINISH"
-			visuals.gate(world,p,p-route.points[k-1],banner if finish else str(i+1),finish,chapter)
-		visuals.mark(0)
-		if mode==Mode.RACE and show_ghost:
-			var trace: Dictionary = route.get("best",route)
-			visuals.create_ghost(trace.preset,trace.person,trace.fit)
+	gates = route.gates
+	for i in gates.size():
+		var k := gates[i]
+		var p: Vector3 = route.points[k]
+		var finish := i==gates.size()-1
+		var banner: String = Season.NAME[chapter].to_upper() if chapter>=0 else "FINISH"
+		visuals.gate(world,p,p-route.points[k-1],banner if finish else str(i+1),finish,chapter)
+	visuals.mark(0)
+	if mode==Mode.RACE and show_ghost and route.has("best"):
+		var trace: Dictionary = route.best
+		visuals.create_ghost(trace.preset,trace.person,trace.fit)
 	return true
 
 func sample(bike):
@@ -251,31 +277,6 @@ func sample(bike):
 static func horizontal(a: Vector3,b: Vector3) -> float:
 	return Vector2(a.x-b.x,a.z-b.z).length()
 
-func finish_recording():
-	if mode!=Mode.RECORD: return
-	if distance<MIN_RUN or horizontal(trial.points[0],world.bike.position)<12 or not world.bike.on_ground:
-		world.career.announce("Ride 20 m and finish on the ground, 12 m from the start.",3)
-		return
-	if horizontal(world.bike.position,trial.points[-1])>0.01: sample(world.bike)
-	while trial.points.size()>2 and horizontal(trial.points[-2],trial.points[-1])<0.05:
-		trial.points.resize(trial.points.size()-1)
-		trial.times.resize(trial.times.size()-1)
-		trial.poses.pop_back()
-	trial.result = trial.times[-1]
-	var segment := 0.0
-	for i in range(1,trial.points.size()):
-		segment += horizontal(trial.points[i-1],trial.points[i])
-		if segment>=12:
-			trial.gates.append(i)
-			segment = 0
-	if segment<7 and not trial.gates.is_empty(): trial.gates.resize(trial.gates.size()-1)
-	trial.gates.append(trial.points.size()-1)
-	for index in trial.gates: trial.splits.append(trial.times[index])
-	data.routes[world.map_id] = trial
-	award(0)
-	if distance>=long_run: award(7)
-	complete("Trail open    •    %d m    •    %d gates    •    %.2f s" % [distance,route.gates.size(),trial.result])
-
 func complete(summary: String):
 	if cash_earned>0:
 		summary += "    •    +$%d" % cash_earned
@@ -286,13 +287,13 @@ func complete(summary: String):
 	world.career.announce(message,5)
 
 func finish_lap():
-	var previous: float = route.get("best",route).result
+	var previous: float = route.best.result if route.has("best") else INF
 	var improved := elapsed<previous
 	var cup: bool = count()>=7 and route.has("pro") and elapsed<route.pro and route.length>=long_run
 	award(1)
 	if not braked: award(3)
 	if biggest>=0.45: award(5)
-	if previous-elapsed>=0.15: award(6)
+	if is_finite(previous) and previous-elapsed>=0.15: award(6)
 	if jumps>=2: award(8)
 	if spun: award(10)
 	if cup: award(11)
@@ -302,7 +303,7 @@ func finish_lap():
 	if headliner>=0:
 		finish_chapter()
 	else:
-		complete("%s    %.2f s    •    %+.2f s    •    %d jumps" % [result,elapsed,elapsed-previous,jumps])
+		complete("%s    %.2f s    •    %d jumps" % [result,elapsed,jumps])
 
 # Only a hosted, completed event can award land. Practice laps, contracts
 # and replays of earlier chapters can never advance the active chapter.
@@ -332,28 +333,31 @@ func finish_chapter():
 
 func guest_report(success: bool, reason := ""):
 	var note := reason
-	if success:
-		note = "Clean run. Ready for a harder line!"
+	var key := "air"+str(profile)
+	route.erase(key)
+	if profile==2: route.erase("pro")
+	if success and biggest<=0:
+		note = "Bad trail — rebuild! No jump landed. Add a Compact kicker with room to land."
+	elif success:
+		award(0)
+		if route.length>=long_run: award(7)
+		route[key] = biggest
+		note = "Passed! Landed %.2f s of air." % biggest
 		match profile:
 			0:
-				if biggest<=0.5:
-					route.green = true
-					award(2)
-					note = "Smooth enough for beginners."
-				else: note = "%.2f s in the air! Flatten the lip or add a bypass." % biggest
+				award(2)
 			1:
-				route.local = true
 				award(4)
-				note = "Hit %d km/h at %d m. Try a jump there." % [highest_speed*3.6,fastest_at] if jumps==0 else "Landed %d jumps. Loved the airtime!" % jumps
 			2:
 				route.pro = elapsed
 				if route.length>=long_run: award(9)
-				note = "Race me! Beat %.2f s." % elapsed
+				note += " Beat %.2f s." % elapsed
 	else:
 		if "Tree" in reason: note = "Tree in the line. Clear it or reroute."
 		elif "landing" in reason or "Nose" in reason: note = "Hard landing. Move the catch or lower the lip."
 		elif hard_corner>0.65: note = "Tight turn. Widen the exit or bank it."
 		else: note += ". Try a gentler slope or wider approach."
+		note = "Bad trail — rebuild! "+note
 	route["review"+str(profile)] = "%d m  •  %s" % [distance,note]
 	complete("%s   •   %d m   •   %s" % [GUESTS[profile].split(" ")[0],distance,note])
 
@@ -391,61 +395,54 @@ func step(dt: float):
 		return
 	elapsed += dt
 	distance += horizontal(rider.position,last_position)
-	if absf(rider.speed)>highest_speed:
-		highest_speed = absf(rider.speed)
-		fastest_at = distance
 	if elapsed>180 or stuck>2.5:
 		fail("Lost the line")
 		return
-	if mode!=Mode.GUEST and elapsed-trial.times[-1]>=0.065: sample(rider)
-	if mode==Mode.RACE:
-		visuals.replay(route.get("best",route),elapsed,rider.position)
-	if mode!=Mode.RECORD:
-		var index := gates[gate_index]
-		var goal: Vector3 = route.points[index]
-		# Intersect the gate plane so fast frames and airborne riders count.
-		var back := index-1
-		while back>0 and horizontal(route.points[back],goal)<0.5: back -= 1
-		var forward: Vector3 = goal-route.points[back]
-		forward.y = 0
-		forward = forward.normalized()
-		var old: float = (last_position-goal).dot(forward)
-		var now: float = (rider.position-goal).dot(forward)
-		var offset := INF
-		if old<=0 and now>=0 and now>old:
-			offset = horizontal(last_position.lerp(rider.position,-old/(now-old)),goal)
-		if offset<=3.2:
-			if headliner==2 and offset<=Season.CENTRE:
-				bells += 1
-				chime.pitch_scale = 1+0.06*(bells%5)
-				chime.play()
-			if mode==Mode.RACE:
-				trial.splits.append(elapsed)
-				split = "    %+.2f s" % (elapsed-route.get("best",route).splits[gate_index])
-			gate_index += 1
-			if gate_index==gates.size():
-				if mode==Mode.GUEST: guest_report(true)
-				elif not rider.on_ground: fail("Land before the finish gate")
-				else:
-					if elapsed-trial.times[-1]>0.0001: sample(rider)
-					trial.result = elapsed
-					finish_lap()
-				return
-			visuals.mark(gate_index)
-		elif horizontal(rider.position,goal)>26:
-			fail("Missed gate %d" % (gate_index+1))
+	if mode==Mode.RACE and elapsed-trial.times[-1]>=0.065: sample(rider)
+	if mode==Mode.RACE and route.has("best"):
+		visuals.replay(route.best,elapsed,rider.position)
+	var index := gates[gate_index]
+	var goal: Vector3 = route.points[index]
+	# Intersect the gate plane so fast frames and airborne riders count.
+	var back := index-1
+	while back>0 and horizontal(route.points[back],goal)<0.5: back -= 1
+	var forward: Vector3 = goal-route.points[back]
+	forward.y = 0
+	forward = forward.normalized()
+	var old: float = (last_position-goal).dot(forward)
+	var now: float = (rider.position-goal).dot(forward)
+	var offset := INF
+	if old<=0 and now>=0 and now>old:
+		offset = horizontal(last_position.lerp(rider.position,-old/(now-old)),goal)
+	if offset<=3.2:
+		if headliner==2 and offset<=Season.CENTRE:
+			bells += 1
+			chime.pitch_scale = 1+0.06*(bells%5)
+			chime.play()
+		if mode==Mode.RACE:
+			trial.splits.append(elapsed)
+			if route.has("best"): split = "    %+.2f s" % (elapsed-route.best.splits[gate_index])
+		gate_index += 1
+		if gate_index==gates.size():
+			if mode==Mode.GUEST: guest_report(true)
+			elif not rider.on_ground: fail("Land before the finish gate")
+			else:
+				if elapsed-trial.times[-1]>0.0001: sample(rider)
+				trial.result = elapsed
+				finish_lap()
 			return
+		visuals.mark(gate_index)
+	elif horizontal(rider.position,goal)>26:
+		fail("Missed gate %d" % (gate_index+1))
+		return
 	last_position = rider.position
 
 func goal() -> Array:
 	var clock := "%.2f s" % elapsed
 	if countdown>0: clock = "Ready    %d" % ceili(countdown)
-	if mode==Mode.RECORD:
-		var target := int(MIN_RUN)
-		var stage: int = world.career.stage
-		if stage<4 and Season.MAP[stage]==world.map_id: target = Season.LENGTH[stage]
-		return ["MARK TRAIL",clock+"    •    "+world.controls.label("Park")+" to finish",int(distance),target]
 	if headliner>=0:
 		return [Season.NAME[headliner].to_upper(),clock+"    •    "+Season.challenge(self),gate_index,gates.size()]
-	var title: String = GUESTS[profile] if mode==Mode.GUEST else "TIME TRIAL"
-	return [title,clock+split+"    •    Gates",gate_index,gates.size()]
+	if mode==Mode.GUEST:
+		var air := "Waiting for air" if biggest==0 else "Landed %.2f s" % biggest
+		return [GUESTS[profile],clock+"    •    "+air,gate_index,gates.size()]
+	return ["TIME TRIAL",clock+split+"    •    Gates",gate_index,gates.size()]

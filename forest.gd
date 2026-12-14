@@ -302,6 +302,7 @@ func rebuild(changes = null):
 		for tz in range(maxi(0,(z-2)>>TILE_BITS),mini(TILES-1,(z+1)>>TILE_BITS)+1):
 			for tx in range(maxi(0,(x-2)>>TILE_BITS),mini(TILES-1,(x+1)>>TILE_BITS)+1):
 				dirty[tz*TILES+tx] = true
+	if park.world and not course: park.terrain_edited(dirty)
 	for id in dirty:
 		detailed[id] = true
 		chunks[id].mesh = tile_mesh(id,true)
@@ -460,12 +461,9 @@ func _input(event):
 			drone.pointer(event)
 		return
 	if controls.pressed(event,"Park") and park.allowed:
-		if park.mode==park.Mode.RECORD:
-			park.finish_recording()
-		else:
-			bike.cancel_hop()
-			pause_menu.open()
-			pause_menu.park_menu.open()
+		bike.cancel_hop()
+		pause_menu.open()
+		pause_menu.park_menu.open()
 		return
 	if park.active and (park.mode==park.Mode.GUEST or park.countdown>0) and not event.is_action_pressed("ui_cancel"): return
 	if park.allowed and not park.active and park.data.lift and controls.pressed(event,"Bike lift"):
@@ -574,6 +572,7 @@ func _process(dt):
 	career.toast_time = maxf(0,career.toast_time-dt)
 	jump_tap = maxf(0,jump_tap-dt)
 	tick(dt)
+	park.outline.refresh(park)
 	if flying and not choosing:
 		hud.text = "GOD MODE    /    "+("NOCLIP" if noclip else "FLIGHT")
 		hints.text = "%s   Rise (double tap to land)      %s   Descend      %s   Boost      %s   Toggle noclip" % [controls.label("Jump"),controls.label("Crouch"),controls.label("Sprint"),controls.label("Noclip")]
@@ -605,11 +604,11 @@ func tick(dt):
 		if park.countdown>0:
 			park.countdown = maxf(0,park.countdown-dt_ride)
 			hud.text = "BIKE PARK    /    "+("GO!" if park.countdown==0 else str(ceili(park.countdown)))
-			hints.text = "Follow the mint gates and finish under the gold arch." if park.mode!=park.Mode.RECORD else "Ride your line, then press "+controls.label("Park")+" to save it."
+			hints.text = "Follow the mint gates and finish under the gold arch."
 			return
 		if park.mode==park.Mode.GUEST:
 			hud.text = "GUEST RUN    /    %s     •     %d km/h" % [park.GUESTS[park.profile],roundi(park.guest.speed*3.6)]
-			hints.text = controls.label("Park")+"   Bike park    •    Watch for tight corners and rough landings"
+			hints.text = controls.label("Park")+"   Bike park    •    Watch for a jump, a safe landing and a clean finish"
 			park.drive_guest(dt_ride)
 			park.step(dt_ride)
 			return
@@ -656,8 +655,6 @@ func tick(dt):
 			hints.text += "     Hold rear brake + steer to drift"
 		if park.headliner>=0 and bike.on_ground:
 			hints.text = park.Season.RULE[park.headliner].replace("Jump",controls.label("Jump"))
-		if park.mode==park.Mode.RECORD and bike.on_ground:
-			hints.text = "Finish on the ground, 12 m from the start    •    "+controls.label("Park")+"   Save finish gate     •     Esc   Options"
 		if bike.crashed:
 			hud.text = "WIPEOUT    /    "+bike.reason
 			hints.text = "Getting back on the bike…"
@@ -779,7 +776,7 @@ func show_guide():
 		else:
 			var loads := 1 if pause_menu.god_mode else plan.fill_scoops(missing)
 			if park.bucket: loads = ceili(loads/4.0)
-			guide.text += "Add %d full scoop%s inside the outline with %s" % [loads,"" if loads==1 else "s",controls.label("Deposit")]
+			guide.text += "%s   Dig beside trail    •    %s   Add %d full scoop%s inside" % [controls.label("Dig"),controls.label("Deposit"),loads,"" if loads==1 else "s"]
 		guide.text += "\n%s  Cancel design     •     %.2f m³ spare soil" % [controls.label("Cancel plan"),spare_soil]
 		var offset := plan.center-eye.position
 		offset.y = 0
@@ -1084,6 +1081,7 @@ func reset_map():
 	if not switching and not course:
 		park.reset_map()
 		career.reset_map(map_id)
+	if not course: park.prepare_area()
 	stop_ride(false)
 	timber.equip(false)
 	timber.logs = 0
@@ -1289,6 +1287,7 @@ func show_area():
 		chunks[id].visible = maxf(absf(cx),absf(cz))<EXTENT
 
 func change_access(god: bool):
+	if not god and career.available(map_id): park.prepare_area()
 	if god: park.cancel()
 	if not god: set_flight(false)
 	if not god and not career.available(map_id): switch_map(0)

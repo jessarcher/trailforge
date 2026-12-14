@@ -6,13 +6,13 @@ const MAP := [0,0,1,2]
 const VENUE := ["Alpine Clearing","Alpine Clearing","Gumtree Ridge","Gravity Run"]
 const NAME := ["Opening Day","After School Jam","Bell Run","Last Chair"]
 const RIDER := [0,1,1,2]
-const LENGTH := [20,60,85,110]
 const FEATURES := [3,5,3,3]
+const STYLES := [2,3,2,2]
 const STAMPS := [0,5,5,6]
 const BONUS := [150,300,500,800]
 const HOST := ["MIA   /   First rider","KAI   /   Trail crew","KAI   /   Race marshal","ZOE   /   Cup champion"]
 const STORY := [
-	"The lift is up for sale. We’ve got one summer to prove this hill needs a bike park. I’ve got a shovel and a lot of nervous friends. Can you give us a gentle first ride?",
+	"The lift is up for sale. We’ve got one summer to prove this hill needs a bike park. I’ve never jumped a bike before. Build me a line where I can get both wheels off the dirt and land safely.",
 	"Mia’s mates are queueing past the car park. I promised them a jump show after school. Small problem. I promised them YOU would be in it.",
 	"The old lift motor is toast. The firies have lent us their cowbells for a fundraiser through the gums. Hit the middle of the gates to make them ring.",
 	"We’re one race away from buying the lift for the club. I set the pace. You get the last chair up the mountain. Bring the whole valley home."
@@ -36,28 +36,27 @@ const GOLD := [
 	"Beat Zoe’s time."
 ]
 const TIP := [
-	"Try three small rollers beside a straight line. Mia likes low lips and wide turns.",
-	"Ride your builds while recording. Try a roller at speed or release a loaded hop.",
+	"Try a roller, a Compact kicker and another roller. Leave a clear run into the jump and room to land.",
+	"Try a roller at speed or release a loaded hop.",
 	"Pick a clear line down the ridge. Aim between the two gold flags at each gate.",
 	"Start near the top. Leave room to brake and put the finish on a clear slope."
 ]
 const PRIZE := ["Full clearing, timber access and 8 designs","Gumtree Ridge and all 25 designs",
 	"Gravity Run and the final race","Sandbox and the club chairlift"]
 
-enum Task { TRAVEL, BUILD, RECORD, GUEST, CONTRACT, HOST, FREE }
+enum Task { TRAVEL, BUILD, VARIETY, GUEST, CONTRACT, HOST, FREE }
 const CENTRE := 1.45
 
 static func requirements(park, chapter: int) -> Array:
 	var c = park.world.career
 	var map: int = MAP[chapter]
 	var route: Dictionary = c.park.routes.get(map,{})
-	var length: float = route.get("length",0)
-	var features: int = c.built if chapter==0 else c.local_rides[map]
-	var guest_ok := bool(route.get(["green","local","local","pro"][chapter],false))
+	var guest_ok: bool = route.get("air"+str(RIDER[chapter]),0.0)>0
+	var rider: String = ["Mia","Kai","Zoe"][RIDER[chapter]]
 	var goals := [
-		[Task.BUILD,"Finish 3 designs with the shovel" if chapter==0 else "Build and ride local features",features,FEATURES[chapter]],
-		[Task.RECORD,"Record a park route in metres",floori(length),LENGTH[chapter]],
-		[Task.GUEST,["Mia finishes with no air over 0.5 s","Kai finishes this route","Kai finishes this route","Zoe sets a time here"][chapter],int(guest_ok),1]]
+		[Task.BUILD,"Finish builds inside the gold outline",route.get("builds",[]).size(),FEATURES[chapter]],
+		[Task.VARIETY,"Use different designs in the area",route.get("styles",0),STYLES[chapter]],
+		[Task.GUEST,rider+" gets air, lands and finishes",int(guest_ok),1]]
 	if STAMPS[chapter]>0:
 		goals.append([Task.CONTRACT,"Earn contracts on this map",park.count(map),STAMPS[chapter]])
 	return goals
@@ -74,9 +73,14 @@ static func hud(park) -> Array:
 	var goal := task(park,chapter)
 	var title: String = NAME[chapter].to_upper() if chapter<4 else "PARK LEGEND" if goal[2]==36 else "SANDBOX"
 	var detail: String = goal[1]
-	if goal[0]==Task.RECORD: detail = "Record a %d m route" % goal[3]
-	elif goal[0]==Task.BUILD and chapter==0:
-		detail = park.world.controls.label("Drone")+"   Build 3 features"
+	if goal[0] in [Task.BUILD,Task.VARIETY]:
+		var controls = park.world.controls
+		var key_hint: String = controls.label("Design")+" Get off" if park.world.bike.visible else controls.label("Drone")+" Build"
+		detail = key_hint+"   •   "+("In gold area" if goal[0]==Task.BUILD else "Designs")
+	elif goal[0]==Task.GUEST:
+		var rider: int = RIDER[chapter]
+		var report: String = park.route.get("review"+str(rider),"")
+		if "Bad trail" in report: detail = "Bad trail — rebuild"
 	var key: String = park.world.controls.label("Park")
 	return [title,detail+"    •    "+key+"   Bike park",goal[2],goal[3]]
 

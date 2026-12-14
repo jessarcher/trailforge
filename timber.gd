@@ -176,7 +176,7 @@ func chop(i: int):
 	var away: Vector3 = tree.position-game.eye.position
 	away.y = 0
 	away = away.normalized()
-	game.sound.play_stroke(-1)
+	game.sound.play_chop(hits[i]>=Equipment.HITS[game.axe_tier])
 	game.tools.scatter(tree.position+Vector3.UP-away*0.24,-1)
 	if hits[i]<Equipment.HITS[game.axe_tier]: return
 	game.career.dirty = true

@@ -31,29 +31,35 @@ The **3D resolution** slider offers Native and nine presets including **1440 × 
 
 - Choose **New game** on an empty row for a fresh starter clearing. **Play** switches to an existing career. Switching saves your current game first.
 - **Restart** asks before clearing the selected slot, including God Mode discovery, records, upgrades and earnings. Controls, sound and display settings are shared.
-- Each slot keeps your terrain, inventory, progression, recorded park routes, ghosts and records. You return to the map spawn. Finish any active run or outline before switching. Undo history stays in the current session.
+- Each slot keeps your terrain, inventory, progression, park area sizes, ghosts and records. You return to the map spawn. Finish any active run or outline before switching. Undo history stays in the current session.
 
 ## Last Chair summer series
 
-Press **P → Season** on any career map. Each chapter has a checklist, a guest rider and a hosted event. Finish the checklist and choose **Host** to race for the next unlock. You can practise as often as you like. Only a win in the hosted event advances the story.
+Press **P → Season** on any career map. **P → How to play** explains building, guest tests, racing and tools. **P → Trail area** opens a map and a size slider. Adjust it from 75% to 125% to change the gold outline. The dimensions show its actual width and length. Each park keeps enough length for a run-in and landing.
+
+![The gold build area and the green riding line in the drone](docs/trail-area.jpg)
+
+The green arrows show the route from start to finish. The game automatically connects the centres of completed features downhill. Place the entire design inside the gold boundary. Space centres at least 1.25 m apart **downhill**. Stacked features count once. Changing a slider on a roller still gives you a roller.
+
+Each chapter has a checklist, a guest rider and a hosted event. Finish the checklist and choose **Host** to race for the next unlock. You can practise as often as you like. Only a win in the hosted event advances the story.
 
 | Event | Get the park ready | Race goal | First win |
 | --- | --- | --- | --- |
-| Opening Day | Build 3 features, record 20 m in Alpine Clearing and get Mia through with no jump over 0.5 s | Clear the gates and finish on the ground | $150, full Alpine Clearing, timber, the option to buy an axe and 8 main designs |
-| After School Jam | Ride 5 Alpine features, record 60 m, get Kai through and earn 5 Alpine contracts | Land a jump with at least 0.35 s of air | $300, Gumtree Ridge and all designs |
-| Bell Run | Ride 3 Gumtree features, record 85 m, get Kai through and earn 5 local contracts | Ring at least half the bells by riding through the gold flags | $500 and Gravity Run |
-| Last Chair | Ride 3 Gravity features, record 110 m, get Zoe’s time and earn 6 local contracts | Finish within 125% of Zoe’s time plus one second | $800 and Sandbox |
+| Opening Day | 3 Alpine builds, 2 designs and a pass from Mia | Clear the gates and finish on the ground | $150, full Alpine Clearing, timber, the option to buy an axe and 8 main designs |
+| After School Jam | 5 Alpine builds, 3 designs, a pass from Kai and 5 Alpine contracts | Land a jump with at least 0.35 s of air | $300, Gumtree Ridge and all designs |
+| Bell Run | 3 Gumtree builds, 2 designs, a pass from Kai and 5 local contracts | Ring at least half the bells by riding through the gold flags | $500 and Gravity Run |
+| Last Chair | 3 Gravity builds, 2 designs, a pass from Zoe and 6 local contracts | Finish within 125% of Zoe’s time plus one second | $800 and Sandbox |
 
 ![Riding between gold flags on the Bell Run course](docs/bell-run.jpg)
 
-- **Build and ride.** Start with a three-scoop shovel, roller, kicker, tabletop and both berms. Finish each outline, then ride over it to count the feature once. Your first Alpine rides count towards the jam.
-- **Record.** Face down the trail, choose **Record from here** and wait for the countdown. Press **P** on the ground at least 12 m away from the start after riding the required distance. You have one route per map. Recording a replacement resets the ghost and guest approvals. Builds and earned contracts stay.
-- **Invite guests.** Watch Mia, Kai or Zoe ride your line. Check the report, reshape trouble spots and try again.
-- **Race.** Ride through the gates in order and finish on the ground. Use **Trail office** to practise against your best ghost. End a run with **Esc → Bike park → Trail office → End run**.
+- **Build a first trail.** Try a roller, a Compact kicker and a second roller down the centre of the starter area. Space them about 7 m apart. For a gentle line try 75% scale and 65% height. Leave space before the first roller and after the last.
+- **Check the map.** Gold dots count. Grey dots sit outside the area or too close together. Changing the area keeps builds and earnings. A changed route needs a new guest test and a new fastest lap.
+- **Test with a guest.** Choose the test in Season. Every guest needs to get airborne, land safely and finish. If you see **Bad trail — rebuild**, add a kicker after a straight run-in. Check Guest riders for feedback. Edit the trail and send them again.
+- **Race.** Ride through the gates in order and finish on the ground. Use **Trail area** to practise against your best ghost. End a run with **Esc → Bike park → Trail area → End run**.
 - **Spend your winnings.** Open **P → Shop** to upgrade your shovel and axe separately. You keep each tool across every map in that save.
 - **Chase gold.** Replay events to improve your medals. Contracts pay once per map. Complete seven local contracts and beat Zoe on a long route for the Park Cup. Earn all 36 contracts for Park Legend.
 
-Existing saves keep their unlocked land, gear, trails and earnings. Older saves may need new rides on local features or fresh guest runs where they only tracked totals. Choose **Esc → Saves → New game** on an empty slot to play from Opening Day.
+Existing saves keep unlocked land, terrain, gear, medals and earnings. Build 28 and earlier did not save design types for finished trails. Build new features inside the outline and run a fresh guest test for your next event. The new areas replace manually recorded routes. Choose **Esc → Saves → New game** on an empty slot to play from Opening Day.
 
 ## Tool shop
 
@@ -69,7 +75,7 @@ Start with a wooden shovel. Your first ride over each new feature earns **$30**.
 | Titanium | $700 | 10 | $550 | 1 | 5 |
 | Mythic | $1,050 | 12 | $850 | 1 | 7 |
 
-Each tier also speeds up digging, depositing and chopping. **Bike lift** ($450) returns you to your recorded start with **R**. **Power bucket** ($1,200) quadruples scoop volume and digs at Mythic speed. Toggle it in the shop.
+Each tier also speeds up digging, depositing and chopping. **Bike lift** ($450) returns you to the start gate with **R**. **Power bucket** ($1,200) quadruples scoop volume and digs at Mythic speed. Toggle it in the shop.
 
 ## God Mode
 
@@ -110,7 +116,7 @@ The line uses the **Trail** setting. Skyline is a 100% tabletop at twice the sta
 
 ## Timber and tools
 
-1. Buy the wooden axe after Opening Day. On foot, press **2** to equip it. Aim at a trunk and hold **left mouse** until the tree falls. The logs go into your inventory. The distant trees beyond the boundary are scenery.
+1. Buy the wooden axe after Opening Day. On foot, press **2** to equip it. Aim at a trunk and hold **left mouse** until the tree falls. Each chop makes a short wooden knock. A longer crack signals that the tree has fallen and the logs are in your inventory. The distant trees beyond the boundary are scenery.
 2. Press **I** to check your logs and shovel load. Press **I** or **Esc** to close.
 3. Press **1** for the shovel and **B** for the drone. Pick a design and toggle **Wood**. The panel shows how many logs you have and how many the design needs. A compact kicker at 100% scale costs four logs. Faster lines need more timber. Bomb holes require digging.
 4. Press **Enter** to build the rideable timber surface immediately. **Z** undoes the build and refunds the logs. Keep other outlines clear of timber and standing trunks.
