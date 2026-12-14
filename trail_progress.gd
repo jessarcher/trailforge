@@ -52,6 +52,9 @@ func refresh(world,screen: Vector2):
 		key.append_array([course.sector,roundi(course.station),world.bike.visible])
 	else:
 		key.append_array([c.stage,c.built,c.ridden,c.serial,c.features.size(),world.bike.visible,c.pending.size(),c.park.stamps.size(),world.choosing,world.controls.keys["Park"],world.controls.keys["Drone"],world.pause_menu.god_mode,c.toast_time>0,c.toast])
+	if c.stage==4 and c.club.quest<40 and c.club.stats.get("started",false):
+		var target: Array = c.Valley.QUESTS[c.club.quest]
+		key.append_array([c.club.quest,world.resort.stat(target[1])])
 	if world.park.active: key.append_array([world.park.mode,world.park.countdown,world.park.elapsed])
 	if last==key: return
 	last = key
@@ -65,6 +68,9 @@ func refresh(world,screen: Vector2):
 		goal = ["GOD MODE","All areas open  •  Career progress paused",1,1]
 	else:
 		goal = world.park.Season.hud(world.park)
+		if c.stage==4 and c.club.quest<40 and c.club.stats.get("started",false):
+			var task: Array = c.Valley.QUESTS[c.club.quest]
+			goal = ["TOUR   %d/40" % (c.club.quest+1),task[0]+"    •    Tab   Story",mini(task[2],world.resort.stat(task[1])),task[2]]
 	title.text = goal[0]
 	detail.text = goal[1]
 	count.text = "%d / %d" % [goal[2],goal[3]] if not world.pause_menu.god_mode else "∞"

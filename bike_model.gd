@@ -36,6 +36,9 @@ var arms: Array[Node3D] = []
 var pads: Array[Node3D] = []
 var boots: Array[Node3D] = []
 var grips := Vector3.ZERO
+var bar_spin := 0.0
+var stunt := 0
+var extension := 0.0
 var bars_pivot: Node3D
 var wheel_spin: Array[Node3D] = []
 var fabric := StandardMaterial3D.new()
@@ -393,6 +396,7 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		braid.rotation = Vector3(-0.18*crouch+0.10*weight-0.32*smoothstep(0,16,speed),-gaze*0.7+counterlean,0)
 
 	var brace := smoothstep(0.38,0.85,elapsed)
+	if stunt==5: rider.transform = Transform3D(Basis(Vector3.UP,-frame.rotation.y),Vector3.ZERO)*rider.transform
 	var inv := rider.transform.affine_inverse()
 	for j in 2:
 		var s := j*2-1
@@ -400,6 +404,9 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		var flail := sin(elapsed*12+s)*(1-brace)
 		var reach := Vector3(s*(0.56-0.27*brace),1.14+0.24*flail,-0.42-0.11*brace)
 		var hand := (inv*bars_pivot.transform*(grips+Vector3.RIGHT*s*grip_offset)).lerp(reach,fall)
+		if stunt in [1,2]:
+			var free_hand := Vector3(0.76*s,0.78,-0.20) if stunt==2 else Vector3(s*0.39,0.51,-0.36)
+			hand = hand.lerp(free_hand,extension)
 		if off>0 and j==1:
 			hand = hand.lerp(inv*Vector3(-0.16,0.52,0.08),smoothstep(0.47,1.0,off))
 		var elbow := joint(shoulder,hand,Vector3(0.94*s,0.12,0.80),0.311)
@@ -415,6 +422,8 @@ func pose(front: float, rear: float, crank: float, fall: float, weight := 0.0, c
 		platforms[j].position = pedal
 		var kick := Vector3(0.21*s,0.11+0.13*flail,0.38+0.24*flail)
 		var foot := (inv*(pedal+Vector3.UP*0.058)).lerp(kick,fall)
+		if stunt==3: foot = foot.lerp(inv*Vector3(s*0.18,0.53,1.08),extension)
+		if stunt==4 and j==1: foot = foot.lerp(inv*Vector3(-0.71,0.4,-0.30),extension)
 		if off>0:
 			var shoe := pedal+Vector3.UP*0.058
 			var ground := Vector3(-0.32+s*0.12,-radius+0.06,0.12+s*0.08)

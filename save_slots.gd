@@ -41,7 +41,30 @@ func file(i: int, records := false) -> String:
 		return prefix+("summit-bests.cfg" if records else "trailforge-v1.save")
 	return prefix+"trailforge-%d-%d" % [i+1,versions[i]]+("-bests.cfg" if records else ".save")
 
+# Fork the existing local profile once. Old builds keep their own files,
+# including the settings that point at each slot generation.
 func select_paths(game):
+	if prefix=="user://" and game.pause_menu.settings_path=="user://view.cfg":
+		var directory := "user://park-life/"
+		var root := ProjectSettings.globalize_path(directory)
+		if DirAccess.make_dir_recursive_absolute(root)!=OK:
+			push_error("Could not create the Park Life save folder")
+			game.career.path = ""
+			game.pause_menu.save_enabled = false
+			return
+		if not FileAccess.file_exists(directory+"imported"):
+			for name in DirAccess.get_files_at(prefix):
+				if name in ["view.cfg","summit-bests.cfg"] or (name.begins_with("trailforge-") and name.get_extension() in ["cfg","save"]):
+					if not FileAccess.file_exists(directory+name):
+						if DirAccess.copy_absolute(ProjectSettings.globalize_path(prefix+name),root.path_join(name))!=OK:
+							push_error("Could not copy "+name)
+							game.career.path = ""
+							game.pause_menu.save_enabled = false
+							return
+			var marker := FileAccess.open(directory+"imported",FileAccess.WRITE)
+			if marker: marker.close()
+		prefix = directory
+		game.pause_menu.settings_path = directory+"view.cfg"
 	var config := ConfigFile.new()
 	if config.load(game.pause_menu.settings_path)==OK: read(config)
 	game.career.path = file(active)

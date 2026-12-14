@@ -77,6 +77,18 @@ var lean := 0.0
 var lift := 0.0
 var crank := 0.0
 var on_ground := true
+var downhill := false
+var steer_input := 0.0
+var turn_preview := 0.0
+var spec_power := 1.0
+var spec_grip := 1.0
+var spec_stop := 1.0
+var spec_roll := 1.0
+var spec_hop := 1.0
+var spec_spring := 1.0
+var spec_return := 1.0
+var spec_turn := 1.0
+var spec_recovery := 1.0
 var chase := Camera3D.new()
 
 func _ready():
@@ -137,6 +149,8 @@ func reset_motion(world):
 	frame_accel = Vector3.ZERO
 	roll_rate = 0
 	gyro = 0
+	steer_input = 0
+	turn_preview = 0
 	previous_steering = 0
 	steer_impulse = 0
 	spin_momentum = 0
@@ -224,7 +238,7 @@ func hop():
 	contact = [false,false]
 	# Take the existing upward velocity off a lip with us. A flat-ground
 	# hop tops out around half a metre, even with the rider tucked.
-	lift = maxf(0,lift)+2.05+1.02*preload_amount
+	lift = maxf(0,lift)+(2.05+1.02*preload_amount)*spec_hop
 	position.y += maxf(compression.x,compression.y)+0.02
 	compression = Vector2.ZERO
 	pitch_rate += 0.42+0.22*preload_amount
@@ -431,9 +445,9 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		# impact. Keep that extra give out of the rendered fork travel.
 		var give := maxf(travel[i],0.10*landing)
 		var sag := maxf(0.008,give*0.25)
-		var stiffness := 0.5*GRAVITY/sag
+		var stiffness := 0.5*GRAVITY*spec_spring/sag
 		# Separate compression and rebound damping and a progressive end stop.
-		var damping := sqrt(2*stiffness)*(0.64 if closing>=0 else 0.73)
+		var damping := sqrt(2*stiffness)*(0.64 if closing>=0 else 0.73*spec_return)
 		stiffness *= 1.0+0.24*smoothstep(0.55,1,depth/maxf(0.02,travel[i]))
 		var force := stiffness*maxf(0,depth)+damping*closing
 		var excess := depth-give-0.012
@@ -441,8 +455,8 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 			force += 2700*excess+maxf(0,closing)*30
 		force = clampf(force/(1+slope*slope),0,220)
 		var surface: Vector2 = world.tyre_surface(hub) if has_surface else Vector2(1,0.24)
-		tyre_grip[i] = surface.x
-		rolling_drag += force*surface.y
+		tyre_grip[i] = surface.x*spec_grip
+		rolling_drag += force*surface.y*spec_roll
 		bank_force += force*ground.z
 		if i==0: front_load = force
 		support += force
@@ -467,7 +481,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 			# Power-limited pedalling at speed, with a slight cadence pulse.
 			var effort := minf(1,7.5/maxf(absf(speed),0.01)) if speed*pedal>0 else 1.0
 			if pedal<0 and speed<0: effort *= 1.0/(1+pow(speed/3.0,4))
-			drive = 5.6*pedal*effort*(1+0.09*sin(2*crank))
+			drive = 5.6*spec_power*pedal*effort*(1+0.09*sin(2*crank))
 			if model.spec.get("assist",false) and pedal>0:
 				drive += 3.6*(1-smoothstep(5.5,25.0/3.6,speed))
 		# Brake traction follows the load on each tyre. The rear unloads
@@ -480,7 +494,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		# and lateral force. An unloaded wheel contributes no traction.
 		var capacity := Vector2(load_ratio,1-load_ratio)*load*tyre_grip*1.32
 		var brakes := Vector2(pressure.x*1.20*load_ratio,pressure.y*(1-load_ratio)*(0.98-skid*0.34))*load
-		brakes = brakes.min(capacity)
+		brakes = (brakes*spec_stop).min(capacity)
 		resistance = brakes.x+brakes.y
 		drive = clampf(drive,-capacity.y,capacity.y)
 		var front_side := sqrt(maxf(0,capacity.x*capacity.x-brakes.x*brakes.x))
@@ -570,7 +584,7 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		next.z = clampf(next.z,-bound,bound)
 	position = next
 	for i in 2:
-		var drag := pressure.x*0.12 if i==0 else skid
+		var drag := pressure.x*0.12 if i==0 else (smoothstep(0,0.92,skid) if downhill else skid)
 		if contact[i]:
 			rolling[i] = speed*(1-drag)
 		else:
@@ -606,8 +620,18 @@ func corner(steering: float, bank: float, front_share: float) -> float:
 	else:
 		steer_angle = move_toward(steer_angle,steer_target,STEP*4.6/(1+gyro))
 	var request := speed*tan(steer_angle)/(2*axle)
+	if downhill:
+		# Keep short key taps precise without delaying full-lock reversals.
+		var changing := steering*steer_input<0
+		steer_input = 0.0 if steering==0 else move_toward(steer_input,steering,STEP*(18 if changing else 8.5))
+		var angle := lerpf(0.57,0.125,smoothstep(3,18,absf(speed)))
+		var command := steer_input*(0.58+0.42*absf(steer_input))
+		request = speed*tan(angle*command)/(2*axle)
+		turn_preview = lerpf(turn_preview,command*0.12,STEP*7.0)
+	request *= spec_turn
 	var grip := clampf(9.5*lerpf(tyre_grip.y,tyre_grip.x,front_share)+signf(steer_angle)*bank*8,3,18)
 	var limit := minf(2.45,grip/maxf(1,absf(speed)))
+	if downhill: limit *= 1.26+0.12*skid
 	var turn := clampf(request,-limit,limit)*(1+0.32*trail+0.58*skid)
 	if not contact[0]: turn *= 0.32
 	var target := atan(2*axle*turn/speed) if absf(speed)>0.4 else steer_angle
@@ -621,7 +645,10 @@ func corner(steering: float, bank: float, front_share: float) -> float:
 	var velocity := Vector2(speed,slip).rotated(turn*STEP)
 	var lateral := maxf(0.0,(9.5*grip_remaining+signf(steer_angle)*bank*8)*(1.14+0.35*trail-0.20*skid))
 	speed = velocity.x
-	slip = move_toward(velocity.y,0,STEP*lateral)
+	if downhill:
+		var recovery := 1.36 if steering*velocity.y>0 else 1.85
+		lateral *= lerpf(recovery,1.04,skid)
+	slip = move_toward(velocity.y,0,STEP*lateral*spec_recovery)
 	slip = clampf(slip,-absf(speed)*0.75,absf(speed)*0.75)
 	var desired := atan(clampf(turn*speed,-lateral,lateral)/GRAVITY)
 	var roll_torque := (desired-lean)*92+counter*14-steer_angle*gyro*32*float(steer_impulse>0)-roll_rate*(15+gyro*8)
@@ -649,16 +676,16 @@ func update_pose(world):
 	model.position -= basis.inverse()*Vector3.UP*(radius*(1-cos(lean)))
 	var pull := lift_effort*0.66 if on_ground else 0.0
 	var fold := clampf(0.5*squat-2.4*rider.offset.y+landing+0.08*pressure.x,0,1.1)
-	model.steer(bar_angle)
+	model.steer(bar_angle+model.bar_spin)
 	model.pose(compression.y if fakie else compression.x,compression.x if fakie else compression.y,crank,0,clampf(rider.offset.z*4.1+pull*0.55-0.19*pressure.x,-1,1),
 		fold,0,counterlean,gaze,sin(whip),speed)
-	var behind := Vector3.BACK.rotated(Vector3.UP,yaw-drift_view)
+	var behind := Vector3.BACK.rotated(Vector3.UP,yaw-drift_view+(turn_preview if downhill else 0.0))
 	# Look down a steep run rather than at the horizon. Average several
 	# metres to avoid snapping the camera over a short feature.
 	var descent := clampf((world.elevation(position+behind*4)-world.elevation(position-behind*4))/8,0,0.52)
 	var target := position+Vector3.UP*(0.72-descent*1.35)-behind*1.3
 	var cam := position+(behind*3.85+Vector3.UP*(2.05+descent*3.5))*lerpf(0.66,1,model.factor)
-	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw-drift_view)*camera_side*model.factor
+	cam += Vector3.RIGHT.rotated(Vector3.UP,yaw-drift_view+(turn_preview if downhill else 0.0))*camera_side*model.factor
 	# Lift the chase camera over the feature just ridden.
 	for j in range(1,9):
 		var t := j/8.0

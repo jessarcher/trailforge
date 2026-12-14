@@ -1,11 +1,13 @@
 extends Node3D
 
+const Valley = preload("res://resort/valley.gd")
 const HALF = 768
 const N = 2*HALF+1
 const STEP = 0.125
 const FULL_EXTENT = HALF*STEP
 const START_EXTENT := 24.0
 var career := preload("res://career.gd").new()
+var resort := preload("res://resort/club.gd").new()
 var park := preload("res://park.gd").new()
 var progress := preload("res://trail_progress.gd").new()
 var EXTENT: float:
@@ -227,6 +229,8 @@ func _ready():
 	eye.position.y = feet+view_height
 	worker.pose(self,0)
 	view.setup(self)
+	add_child(resort)
+	resort.setup(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not career.park.intro and career.path!="" and pause_menu.animate:
 		show_season.call_deferred()
@@ -337,6 +341,9 @@ func tile_mesh(id: int, fine: bool) -> ArrayMesh:
 			board_mask.append(Vector2(1 if packed[i]==2 else 0,0))
 		if packed[i]!=0 or absf(heights[i]-original[i])>0.005:
 			paint.append(Color("89563e").lerp(Color("c78a60"),field))
+		elif map_id>=5:
+			var palette: Array = Valley.BIOMES[map_id-5]
+			paint.append(Color(palette[3]+"00").lerp(Color(palette[4]+"00"),field))
 		elif map_id==1:
 			paint.append(Color("91733900").lerp(Color("d8b96b00"),field))
 		else:
@@ -392,7 +399,7 @@ func stroke(p: Vector3, mode: int) -> bool:
 				total += weight
 	if total==0:
 		return false
-	var volume := minf(JumpPlan.SCOOP*(4 if park.bucket else 1),total*STEP*STEP*0.22)
+	var volume := minf(JumpPlan.SCOOP*maxi(resort.yard.load_size,4 if park.bucket else 1),total*STEP*STEP*0.22)
 	remember(plan.cells if guided else PackedInt32Array(points.keys()))
 	# The unlimited shovel leaves the normal inventory intact, including on undo.
 	if mode==-1 and not pause_menu.god_mode:
@@ -453,6 +460,24 @@ func stroke(p: Vector3, mode: int) -> bool:
 	return true
 
 func _input(event):
+	if resort.media.replaying:
+		if event.is_action_pressed("ui_cancel"): resort.media.stop_clip()
+		return
+	if resort.village.travelling>=0: return
+	if resort.yard.machine:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_E,KEY_ESCAPE]:
+			resort.yard.leave()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and not choosing and not view.boarding and not park.active:
+		if event.keycode==KEY_TAB:
+			get_viewport().set_input_as_handled()
+			bike.cancel_hop()
+			resort.phone.open()
+			return
+		if bike.visible and event.keycode>=KEY_1 and event.keycode<=KEY_5:
+			resort.media.stunt(event.keycode-KEY_0)
+			return
 	if view.boarding: return
 	if choosing:
 		if event is InputEventKey:
@@ -571,7 +596,14 @@ func show_frame_rate(enabled: bool):
 func _process(dt):
 	career.toast_time = maxf(0,career.toast_time-dt)
 	jump_tap = maxf(0,jump_tap-dt)
-	tick(dt)
+	resort.tick(dt)
+	var touring := resort.media.replaying or resort.village.travelling>=0
+	if resort.yard.machine:
+		resort.yard.drive(minf(dt,0.1))
+	elif not touring:
+		tick(dt)
+		if bike.visible and not park.active and resort.media.combo_time>0:
+			hud.text += "    •    %d pts   ×%d" % [resort.media.points,resort.media.combo]
 	park.outline.refresh(park)
 	if flying and not choosing:
 		hud.text = "GOD MODE    /    "+("NOCLIP" if noclip else "FLIGHT")
@@ -594,9 +626,14 @@ func _process(dt):
 	alerts.visible = alerts.visible and full and not choosing and not bike.visible
 	fps.visible = full and pause_menu.show_fps.button_pressed
 	fps.offset_top = hud.position.y if choosing and progress.visible else 20
-	timber.update_bar(full and not guide.visible and not park.active,size)
+	timber.update_bar(full and not resort.yard.machine and not guide.visible and not park.active,size)
 	pause_menu.saves.tick(self,dt)
-	if view.external and not choosing and not bike.visible and not park.active: view.position_camera()
+	if touring:
+		hud.visible = false
+		hints.visible = false
+		timber.bar.visible = false
+		progress.visible = false
+	if not touring and not resort.yard.machine and view.external and not choosing and not bike.visible and not park.active: view.position_camera()
 
 func tick(dt):
 	if park.active:
@@ -642,7 +679,7 @@ func tick(dt):
 		hints.text = "%s Pedal   %s Reverse   %s / %s Steer   %s Brake   %s Hold / release hop   %s Lift   %s Pump   %s Dismount" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right"),controls.label("Alt crouch"),controls.label("Jump"),controls.label("Sprint"),controls.label("Crouch"),controls.label("Design")]
 		hints.text += "\nMouse ↑ / ↓   Shift weight      %s   Front brake      %s   Rear brake" % [controls.label("Dig"),controls.label("Deposit")]
 		if not bike.on_ground:
-			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Spin     Aim for 180° or 360°" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
+			hints.text = "%s  Front flip     %s  Backflip     %s / %s  Spin     1–5   Tricks" % [controls.label("Forward"),controls.label("Back"),controls.label("Left"),controls.label("Right")]
 			if bike.held_at_launch!=0: hints.text += "    •    Release pedal first"
 			hud.text = "AIR    /    %d km/h     •     %d° flip    •    %d° spin" % [roundi(absf(bike.speed)*3.6),roundi(rad_to_deg(bike.spin)),roundi(rad_to_deg(bike.whip))]
 		elif bike.charging:
@@ -689,7 +726,7 @@ func tick(dt):
 	var load_text := "%d/%d scoops" % [scoops.size(),scoop_limit]
 	if pause_menu.god_mode:
 		load_text = "∞   GOD MODE"
-	hud.text = "TRAILFORGE    /    %s     •     %s     •     %.2f m" % [stance,load_text,dig_radius]
+	hud.text = "TRAILFORGE    /    Tab  Park phone     •     %s     •     %s     •     %.2f m" % [stance,load_text,dig_radius]
 	hints.text = "%s   Dig      %s   Place      Hold %s   Design      %s   Drone      %s   Smooth      %s   Undo      Esc   Menu" % [controls.label("Dig"),controls.label("Deposit"),controls.label("Design"),controls.label("Drone"),controls.label("Smooth"),controls.label("Undo")]
 	hints.visible = not guide.visible
 	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==scoop_limit)
@@ -1125,7 +1162,7 @@ func reset_map():
 
 func spawn_point() -> Vector3:
 	if course: return course.line(0)
-	return Vector3(0,0,86 if map_id==2 else 9)
+	return Vector3(0,0,86 if map_id==2 or map_id>=5 else 9)
 
 func make_terrain():
 	if map_id==BigAir.MAP:
@@ -1134,7 +1171,7 @@ func make_terrain():
 		add_child(course)
 		course.shape(self)
 		return
-	grade = [0.072,0.106,0.39,0.39][map_id]
+	grade = Valley.BIOMES[map_id-5][0] if map_id>=5 else [0.072,0.106,0.39,0.39][map_id]
 	var ripple := PackedFloat32Array()
 	for x in N: ripple.append(0.18*sin((x-HALF+256)*0.055))
 	heights.resize(N*N)
@@ -1151,6 +1188,10 @@ func make_terrain():
 		if map_id==2:
 			hillside += 1.4*sin(run*0.096)
 			ridge = 0.58*sin(run*0.17)
+		if map_id>=5:
+			var relief: float = Valley.BIOMES[map_id-5][2]
+			ridge = relief*cos(run*(0.046+map_id*0.004))
+			hillside += sin(run*0.083+map_id)*relief*0.55
 		for x in N:
 			heights[z*N+x] = hillside+ripple[x]*across+ridges[x]*ridge
 
@@ -1162,6 +1203,7 @@ func make_terrain():
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
 	if index<0 or index>=pause_menu.MAPS.size(): return
+	resort.media.frames.clear()
 	park.cancel()
 	park.message = ""
 	park.result_card = {}
@@ -1246,6 +1288,18 @@ func tree_contact(p: Vector3, body_radius: float) -> bool:
 
 # Longitudinal / lateral friction multiplier and rolling drag in m/s².
 func tyre_surface(p: Vector3) -> Vector2:
+	var surface := base_surface(p)
+	var wear := 0.0
+	if resort.wear_drag>0:
+		for area in resort.surfaces:
+			if area[0].has_point(Vector2(p.x,p.z)):
+				wear = area[1]
+				break
+	surface.x *= 1-resort.wet-wear*0.09
+	surface.y += wear*0.22+resort.wet*0.25
+	return surface
+
+func base_surface(p: Vector3) -> Vector2:
 	var x := clampi(roundi(p.x/STEP)+HALF,0,N-1)
 	var z := clampi(roundi(p.z/STEP)+HALF,0,N-1)
 	var i := z*N+x
@@ -1277,7 +1331,9 @@ func build_timber():
 
 func record_build():
 	if course or pause_menu.god_mode: return
+	plan.recipe[11] = int(history.back().has("cost"))
 	history.back().feature = career.complete(map_id,plan)
+	resort.built(plan,history.back().has("cost"))
 	career.save(self)
 
 func show_area():

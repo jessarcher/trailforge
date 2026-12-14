@@ -70,7 +70,7 @@ func plant(removed: Dictionary):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7221+game.map_id
 	var spawn: Vector3 = game.spawn_point()
-	var count: int = [72,215,325,470,370][game.map_id]
+	var count: int = game.Valley.BIOMES[game.map_id-5][1] if game.map_id>=5 else [72,215,325,470,370][game.map_id]
 	for i in count:
 		var pos := Vector3.ZERO
 		for attempt in 50:
@@ -87,6 +87,7 @@ func plant(removed: Dictionary):
 		tree.mesh = game.woodland.variants[i%6]
 		tree.rotation.y = rng.randf_range(0,TAU)
 		tree.scale = Vector3.ONE*rng.randf_range(0.78,1.25)
+		if game.map_id==5: tree.scale.y *= 2.3
 		pos.y = game.elevation(pos)-0.12
 		tree.position = pos
 		add_child(tree)
@@ -132,7 +133,7 @@ func equip(use_axe: bool):
 func update_bar(visible_hud: bool, size: Vector2):
 	slots[0].text = "1   Power bucket" if game.park.bucket else "1   "+Equipment.name_for(0,game.shovel_tier)
 	slots[1].visible = game.axe_tier>=0
-	slots[1].text = "2   "+Equipment.name_for(1,game.axe_tier)
+	slots[1].text = "2   Chainsaw" if game.resort.yard.vehicle==2 else "2   "+Equipment.name_for(1,game.axe_tier)
 	slots[2].visible = game.level()>0
 	bar.visible = visible_hud and not game.bike.visible and not game.choosing
 	bar.position = Vector2((size.x-bar.size.x)/2,size.y-113)
@@ -162,7 +163,7 @@ func use_axe(dt: float):
 	game.hud.text = "AXE    /    ∞ logs" if game.pause_menu.god_mode else "AXE    /    %d logs" % logs
 	game.hints.text = "Aim at a trunk    •    Hold %s to chop    •    1   Shovel    •    I   Inventory" % game.controls.label("Dig")
 	game.alerts.visible = game.notice_time>0 or target>=0
-	var needed: int = Equipment.HITS[game.axe_tier]
+	var needed: int = 1 if game.resort.yard.vehicle==2 else Equipment.HITS[game.axe_tier]
 	game.alerts.text = game.notice if game.notice_time>0 else ("Chop    •    One hit" if needed==1 else "Chop    %d / %d" % [hits.get(target,0),needed])
 	if swing>0 or not (game.buffered==-1 or game.controls.held("Dig")): return
 	game.buffered = 0
@@ -171,7 +172,7 @@ func use_axe(dt: float):
 
 func chop(i: int):
 	if game.axe_tier<0 or i<0 or felled.has(i): return
-	hits[i] = hits.get(i,0)+1
+	hits[i] = 10 if game.resort.yard.vehicle==2 else hits.get(i,0)+1
 	var tree := trunks[i]
 	var away: Vector3 = tree.position-game.eye.position
 	away.y = 0
@@ -181,7 +182,7 @@ func chop(i: int):
 	if hits[i]<Equipment.HITS[game.axe_tier]: return
 	game.career.dirty = true
 	felled[i] = true
-	var amount: int = Equipment.LOGS[game.axe_tier]
+	var amount: int = 8 if game.resort.yard.vehicle==2 else Equipment.LOGS[game.axe_tier]
 	logs += amount
 	game.notice = "+%d logs    •    %d in inventory" % [amount,logs]
 	game.notice_time = 2.3

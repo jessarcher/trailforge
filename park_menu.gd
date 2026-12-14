@@ -249,6 +249,7 @@ func season():
 	else:
 		footer.text = "Replay for gold    /    "+Season.GOLD[chapter]
 	if park.message!="" and task[0]!=Season.Task.GUEST: footer.text += "\n"+park.message
+	else: footer.text += "\nTab    /    Park phone    •    Open trails, sell tickets and follow the story."
 
 func podium(details):
 	var card: Dictionary = park.result_card
@@ -306,14 +307,14 @@ func office():
 	stack.add_theme_constant_override("separation",10)
 	stack.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(stack)
-	line(stack,"YOUR TRAIL    /    %d OF 12 CONTRACTS" % park.count(),15,MINT)
+	line(stack,"WORLD TOUR    /    "+park.world.resort.trail.name if park.world.map_id>=5 else "YOUR TRAIL    /    %d OF 12 CONTRACTS" % park.count(),15,MINT)
 	if park.active:
 		line(stack,"Event in progress",22)
 		line(stack,"Resume to continue, or end your run.",16,PALE)
 		action(stack,"Resume",resume,true)
 		action(stack,"End run",end)
 		return
-	var chapter: int = 0 if menu.career.stage==0 else park.world.map_id+1
+	var chapter: int = park.world.Valley.area_index(park.world.map_id,menu.career.stage)
 	var label := line(stack,"",18,GOLD)
 	var slider := HSlider.new()
 	slider.min_value = 75
@@ -321,7 +322,7 @@ func office():
 	slider.step = 5
 	slider.scrollable = false
 	slider.custom_minimum_size.y = 30
-	slider.value = park.data.sizes[chapter]
+	slider.value = menu.career.Check.percent(menu.career,park.world.map_id,chapter)
 	stack.add_child(slider)
 	var stats := line(stack,"",16,PALE)
 	var update := func(value):
@@ -333,7 +334,7 @@ func office():
 	slider.value_changed.connect(update)
 	update.call(slider.value)
 	action(stack,"Walk from start",walk_to_start,true)
-	action(stack,"Timed lap",start.bind(park.Mode.RACE,0))
+	action(stack,"World Championships" if park.world.resort.finals() else "Timed lap",start.bind(park.Mode.RACE,0))
 	var toggle := CheckBox.new()
 	toggle.text = "Show my fastest run"
 	toggle.button_pressed = park.show_ghost
@@ -384,6 +385,10 @@ func objective(i: int) -> String:
 	return park.JOBS[i][1]
 
 func contracts():
+	if park.world.map_id>=5:
+		line(body,"World tour    /    Tab → Story",22,MINT)
+		paragraph(body,"Build and open a trail at each stop. The original 36 contracts stay with the first three parks.")
+		return
 	body.add_theme_constant_override("separation",4)
 	for i in park.JOBS.size():
 		var job: Array = park.JOBS[i]

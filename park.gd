@@ -53,7 +53,7 @@ var data: Dictionary:
 var route: Dictionary:
 	get: return data.routes.get(world.map_id,{})
 var long_run: int:
-	get: return LENGTHS[world.map_id] if not world.course else 0
+	get: return LENGTHS[mini(world.map_id,2)] if not world.course else 0
 var active: bool:
 	get: return mode!=Mode.IDLE
 var allowed: bool:
@@ -83,10 +83,11 @@ func prepare_area():
 
 func resize_area(percent: int):
 	if not allowed or active: return
-	var chapter: int = 0 if world.level()==0 else world.map_id+1
+	var chapter: int = world.Valley.area_index(world.map_id,world.career.stage)
 	percent = clampi(percent,75,125)
-	if data.sizes[chapter]==percent: return
-	data.sizes[chapter] = percent
+	if world.career.Check.percent(world.career,world.map_id,chapter)==percent: return
+	if world.resort.slot==0 and world.map_id<3: data.sizes[chapter] = percent
+	else: world.career.club.sizes[world.resort.id] = percent
 	prepare_area()
 	message = "Area resized. Your builds stay in place. Test the new line again."
 	world.career.dirty = true
@@ -110,7 +111,7 @@ func rank_title() -> String:
 	return "Trail crew"
 
 func award(job: int):
-	if not allowed or has(job): return
+	if not allowed or has(job) or world.map_id>=5: return
 	data.stamps[world.map_id*JOBS.size()+job] = true
 	var pay: int = JOBS[job][2]
 	cash_earned += pay
@@ -259,7 +260,7 @@ func begin(which: int, visitor := 0, chapter := -1) -> bool:
 		var k := gates[i]
 		var p: Vector3 = route.points[k]
 		var finish := i==gates.size()-1
-		var banner: String = Season.NAME[chapter].to_upper() if chapter>=0 else "FINISH"
+		var banner: String = Season.NAME[chapter].to_upper() if chapter>=0 else ("WORLD CHAMPS" if world.resort.finals() else "FINISH")
 		visuals.gate(world,p,p-route.points[k-1],banner if finish else str(i+1),finish,chapter)
 	visuals.mark(0)
 	if mode==Mode.RACE and show_ghost and route.has("best"):
@@ -287,6 +288,7 @@ func complete(summary: String):
 	world.career.announce(message,5)
 
 func finish_lap():
+	world.resort.lap()
 	var previous: float = route.best.result if route.has("best") else INF
 	var improved := elapsed<previous
 	var cup: bool = count()>=7 and route.has("pro") and elapsed<route.pro and route.length>=long_run
@@ -445,4 +447,4 @@ func goal() -> Array:
 	if mode==Mode.GUEST:
 		var air := "Waiting for air" if biggest==0 else "Landed %.2f s" % biggest
 		return [GUESTS[profile],clock+"    •    "+air,gate_index,gates.size()]
-	return ["TIME TRIAL",clock+split+"    •    Gates",gate_index,gates.size()]
+	return ["WORLD CHAMPS" if world.resort.finals() else "TIME TRIAL",clock+split+"    •    Gates",gate_index,gates.size()]

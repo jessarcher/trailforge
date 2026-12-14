@@ -15,7 +15,7 @@ func build(world, sun: DirectionalLight3D):
 	for child in get_children(): child.free()
 	variants.clear()
 	summit = world.map_id==BigAir.MAP
-	bush = world.map_id==1
+	bush = world.map_id in [1,6,9,11]
 	grade = world.grade
 	rng.seed = 4367+world.map_id
 	limit = world.EXTENT
@@ -52,6 +52,12 @@ func build(world, sun: DirectionalLight3D):
 		sky.sky_horizon_color = Color("ffdfa7")
 		env.fog_light_color = Color("e7c493")
 		sun.light_color = Color("ffe2b2")
+	if world.map_id>=5:
+		var palette: Array = world.Valley.BIOMES[world.map_id-5]
+		sky.sky_top_color = Color(palette[5])
+		sky.sky_horizon_color = Color(palette[6])
+		env.fog_light_color = sky.sky_horizon_color
+		if world.map_id==7: env.fog_density = 0.012
 	build_hills(world)
 	for variant in 6:
 		var pine := gum(variant) if bush else evergreen(variant)

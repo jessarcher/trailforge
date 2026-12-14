@@ -49,10 +49,13 @@ var valid := true
 var overlaps := false
 var merge := false
 var bias := 0.0
+var recipe := []
 var lip := 1.0
 
 func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST):
 	lip = clampf(steepness,0.6,2.2)
+	recipe = [choice,point.x,point.z,wrapf(heading,-PI,PI),roundi(factor*100),roundi(dimensions.x*100),
+		roundi(dimensions.y*100),roundi(dimensions.z*100),roundi(skew*100),roundi(lip*100),pace,0]
 	bias = skew
 	merge = blend_join
 	kind = choice

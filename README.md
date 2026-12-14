@@ -14,6 +14,33 @@ Choose your build and extract the ZIP. No GitHub sign-in is needed.
 
 To play from source, open project.godot in Godot 4.7.2 and press F5.
 
+## Park Life
+
+Trailforge is a single-player game. The riders you see at your park are computer-controlled. The Studio audience, sponsor deals and posts all run locally.
+
+![Park Life home screen](docs/phone.jpg)
+
+**Tab** pulls out your phone. **Esc** takes you back to its home screen. Press **Tab** again to put it away. The simulation pauses while the phone is out.
+
+1. Open **Story** to start following the tour. **P → Season** still runs the four original races and unlocks the land. The tour adds eight chapters of five objectives each. You can work on both at once.
+2. Finish two spaced designs inside the gold outline. Open **Trails**, name your run, choose a grade, set a price and select **Open for visitors**. Close the phone to let the first riders in. Read their comments in **Overview**. The official season guest test is separate and still requires a landed jump.
+3. Win Opening Day to unlock the village and two more plots. Pick a plot in **Trails**, then use **P → Trail area → Walk from start**. Each plot has its own area size, test results, ratings and ticket price.
+4. Use **Facilities** to improve the park and **Crew** to hire help. The sign-on fee is paid once. Wages come out of every pass, so check your net earnings in Overview. Buy a chairlift and scroll to the bottom of Facilities for a ride back up.
+5. Open **Machinery** on foot to rent or buy equipment, then choose **Use**. Drive with WASD. Hold Dig to load and Deposit to unload. **E** gets you out. The compactor packs filled outlines. A hired digger can finish an outline while you work elsewhere.
+6. Scroll down in **Machinery** for eight timber presets. **Blueprints** keeps 12 recent designs in this save. Pin up to 12 favourites. Pick **Nearby** for a new copy in front of you or **Original** to preview the same spot on the same map. Place and finish it as usual.
+7. **Conditions** shows the forecast and lets you switch weather and surface wear off. An in-game day takes eight minutes of play. Sleeping ends rentals. Use **Trails → Repair** on the affected map after the story storm.
+8. After Last Chair, use **Regions** to visit Redwood Valley. Finish one build at each new stop to open the next. For the final championship, build a festival and three different designs inside the gold area at The Final Summit. When the objective is active, start the race from **P → Trail area**.
+
+### Handling and freestyle
+
+**Downhill handling** is on by default. Steering responds quickly, short taps make smaller adjustments, and the rear tyre regains grip as you release a slide. Untick it under **Esc → Settings** for Classic. **Workshop** lets you tune tyre pressure, spring rate and rebound, upgrade 11 components and repair crash damage.
+
+In the air tap **1** for a barspin, **2** for a no-hander, **3** for a Superman, **4** for a can-can or **5** for a tailwhip. Finish the move and land cleanly to bank it. Link jumps within five seconds to build a multiplier. Choose **Studio → Film my jumps** for replays. Set a camera near the landing or use the follow view. Studio keeps five clips per save. Replay them on the original map and post them to the simulated feed to attract sponsors.
+
+### Saves from earlier builds
+
+The first launch copies existing slots, jump records and settings into a separate `user://park-life/` folder. Older versions continue to use the originals. Progress made in this version stays in the new folder. Older builds did not record the settings needed to make blueprints, so the library starts with your next build.
+
 ## Controls
 
 - WASD moves and mouse aims. Hold Shift to sprint. Space jumps. Hold Ctrl or C to crouch and walk slowly. The yellow ring shows the affected area.
@@ -203,7 +230,7 @@ Where a new outline crosses a finished design, the higher surface wins. Turn on 
 
 ## Codex Cloud
 
-Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing, menus, riding physics and crash recovery.
+Select the Trailforge repository and use `bash setup.sh` as the Linux setup command. Setup needs GitHub release downloads. Run `$HOME/.local/bin/godot --headless -s resort_test.gd` for Park Life and `$HOME/.local/bin/godot --headless -s test.gd` to check terrain editing, menus, riding physics and crash recovery.
 
 For all three desktop exports run `bash setup.sh --desktop`, then `bash package.sh` on Linux. The ZIPs appear in `build/`. The existing `--windows` setup option still installs just the Windows template. The desktop workflow runs the tests once, builds all three archives and launches the Linux export headlessly before publishing them together.
 

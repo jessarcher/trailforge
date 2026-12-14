@@ -4,7 +4,7 @@ signal ride_requested(index: int, colours: Array, person: int, fit: int)
 signal dismount_requested
 signal reset_requested
 signal map_requested(index: int)
-const MAPS := ["Alpine Clearing","Gumtree Ridge","Gravity Run","Switchback   •   Test track","Summit Send   •   Big air"]
+const MAPS = preload("res://resort/valley.gd").NAMES
 const DESCRIPTIONS := ["A gentle grade and open room to shape your own lines.",
 	"Sunlit Aussie bush, pale gums and dry, rolling hills.",
 	"A steep forest descent. Dodge the trunks or clear a line.",
@@ -14,6 +14,7 @@ const RESOLUTIONS := [Vector2i.ZERO,Vector2i(1024,768),Vector2i(1280,720),Vector
 	Vector2i(1440,900),Vector2i(1440,1080),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
 var resolution := HSlider.new()
 var resolution_text := Label.new()
+var downhill := CheckBox.new()
 var hud_mode := OptionButton.new()
 var maps := VBoxContainer.new()
 var descriptions: Array[Label] = []
@@ -117,8 +118,8 @@ func setup(eye: Camera3D, shovel: Node3D):
 			logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			logo.custom_minimum_size.y = 84
-			main.add_theme_constant_override("separation",8)
+			logo.custom_minimum_size.y = 62
+			main.add_theme_constant_override("separation",5)
 			page.add_child(logo)
 		var title := Label.new()
 		title.text = "PAUSED" if page==main else "SETTINGS"
@@ -146,6 +147,7 @@ func setup(eye: Camera3D, shovel: Node3D):
 	var club := button(main,"Bike park   /   Season",park_menu.open)
 	club.modulate = Color("99ffdc")
 	main.move_child(club,3)
+	button(main,"Park phone    [Tab]",func(): get_parent().resort.phone.open()).modulate = Color("ffd084")
 	button(main,"Bike garage",open_garage)
 	button(main,"Choose map",open_maps)
 	setup_maps(panel)
@@ -208,6 +210,10 @@ func setup(eye: Camera3D, shovel: Node3D):
 	third_person.text = "Third-person walking"
 	third_person.button_pressed = config.get_value("view","third_person",false)
 	checks.add_child(third_person)
+	downhill.text = "Downhill handling"
+	downhill.tooltip_text = "Faster turn-in, progressive steering and drift recovery. Untick for Classic."
+	downhill.button_pressed = config.get_value("rider","downhill",true)
+	checks.add_child(downhill)
 	panel.add_child(controls)
 	controls.setup(config,close_controls)
 	settings.add_child(resolution_text)
@@ -266,14 +272,14 @@ func setup_maps(panel):
 		title.modulate = Color("ffd781")
 		title.add_theme_font_size_override("font_size",23)
 		page.add_child(title)
-	for i in MAPS.size():
+	for i in DESCRIPTIONS.size():
 		map_buttons.append(button(maps,MAPS[i],visit.bind(i)))
 		var description := Label.new()
 		description.text = DESCRIPTIONS[i]
 		maps.add_child(description)
 		descriptions.append(description)
 	var note := Label.new()
-	note.text = "Bonus course edits reset when you leave."
+	note.text = "More destinations in Tab → Regions. Bonus course edits reset."
 	note.modulate = Color("a4d9bd")
 	maps.add_child(note)
 	button(maps,"Back",close_trail_menu)
@@ -284,7 +290,7 @@ func setup_maps(panel):
 func open_maps():
 	main.hide()
 	maps.show()
-	for i in MAPS.size():
+	for i in DESCRIPTIONS.size():
 		var hidden: bool = i>=career.MAP_STAGE.size() and not god_mode
 		map_buttons[i].visible = not hidden
 		descriptions[i].visible = not hidden
@@ -297,7 +303,7 @@ func open_maps():
 			if career.stage==0: hint = "    •    Starter clearing"
 			elif career.stage<4 and park_menu.park.Season.MAP[career.stage]==i: hint = "    •    Current event"
 		map_buttons[i].text = MAPS[i]+hint
-	map_buttons[current_map].grab_focus()
+	map_buttons[current_map if current_map<map_buttons.size() else 0].grab_focus()
 
 func visit(index: int):
 	if not god_mode and not career.available(index): return
@@ -406,6 +412,7 @@ func close_controls():
 func save_settings(update_unlock := true) -> Error:
 	if not save_enabled: return ERR_UNAVAILABLE
 	var config := ConfigFile.new()
+	config.set_value("rider","downhill",downhill.button_pressed)
 	config.set_value("rider","model",rider_choice.selected)
 	for i in 2:
 		config.set_value("rider","size_%d" % i,rider_sizes[i])
@@ -471,6 +478,15 @@ func resume():
 	get_tree().paused = false
 
 func _input(event):
+	if get_parent().resort.phone.visible:
+		if event.is_action_pressed("ui_cancel") and get_parent().resort.phone.tab>=0:
+			get_viewport().set_input_as_handled()
+			get_parent().resort.phone.page(-1)
+			return
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode==KEY_TAB):
+			get_viewport().set_input_as_handled()
+			get_parent().resort.phone.close()
+		return
 	if changing:
 		get_viewport().set_input_as_handled()
 		return

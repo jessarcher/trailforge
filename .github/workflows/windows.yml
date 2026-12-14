@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: bash setup.sh --desktop
       - run: "$HOME/.local/bin/godot --headless -s test.gd"
+      - run: "$HOME/.local/bin/godot --headless -s resort_test.gd"
       - run: bash package.sh
       - run: build/Trailforge.x86_64 --headless --quit-after 5
       - uses: actions/upload-artifact@v6

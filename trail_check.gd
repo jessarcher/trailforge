@@ -30,9 +30,16 @@ static func crowded(features: Dictionary, ids: Array, z: float) -> bool:
 		if absf(features[id].center.z-z)<SPACING: return true
 	return false
 
+static func percent(career, map: int, chapter: int) -> int:
+	var slot: int = career.club.slots.get(map,0)
+	if slot==0 and map<3: return career.park.sizes[chapter]
+	return career.club.sizes.get(3*map+slot,100)
+
 static func survey(career, map: int):
-	var chapter := 0 if map==0 and career.stage==0 else map+1
-	var area := boundary(chapter,career.park.sizes[chapter])
+	var chapter: int = career.Valley.area_index(map,career.stage)
+	var slot: int = career.club.slots.get(map,0)
+	var area := boundary(chapter,percent(career,map,chapter))
+	area.position.x += [0,-43,43][slot]
 	var previous: Dictionary = career.park.routes.get(map,{})
 	var ids := []
 	var styles := {}
@@ -47,9 +54,9 @@ static func survey(career, map: int):
 		styles[f.kind] = true
 	ids.sort_custom(func(a,b): return career.features[a].center.z>career.features[b].center.z)
 	if previous.get("area")==area and previous.builds==ids: return
-	var anchors := [Vector3(0,0,area.end.y)]
+	var anchors := [Vector3(area.get_center().x,0,area.end.y)]
 	for id in ids: anchors.append(career.features[id].center)
-	anchors.append(Vector3(0,0,area.position.y))
+	anchors.append(Vector3(area.get_center().x,0,area.position.y))
 	# Smooth lateral transitions, with enough samples to steer at speed.
 	var points := PackedVector3Array([anchors[0]])
 	var gates := PackedInt32Array()

@@ -3,6 +3,8 @@ extends RefCounted
 const Equipment = preload("res://equipment.gd")
 const DESIGN_COUNT := [5,8,25,25,25]
 const MAP_STAGE := [0,2,3]
+const Valley = preload("res://resort/valley.gd")
+var club := Valley.defaults()
 var stage := 0
 var ridden := 0
 var built := 0
@@ -20,7 +22,7 @@ var park := {"credits":0,"stamps":{},"routes":{},"lift":false,"bucket":false,"po
 	"sizes":[100,100,100,100],"shovel":0,"axe":-1,"medals":[0,0,0,0],"intro":false}
 
 func available(index: int) -> bool:
-	return index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]
+	return (index>=0 and index<MAP_STAGE.size() and stage>=MAP_STAGE[index]) or Valley.region_open(self,index)
 
 func announce(message: String, duration := 2.5):
 	toast = message
@@ -33,7 +35,7 @@ func complete(map: int, plan) -> int:
 	# Store a compact footprint, independent of the editor's undo stack.
 	pending[serial] = {"map":map,"center":plan.center,"forward":plan.forward,"size":plan.size,
 		"turn":plan.turn,"radius":plan.bend_radius,"distance":0.0}
-	features[serial] = {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan)}
+	features[serial] = {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan),"recipe":plan.recipe.duplicate()}
 	Check.survey(self,map)
 	return serial
 
@@ -48,6 +50,9 @@ func undo(map: int, id: int):
 		dirty = true
 
 func reset_map(map: int):
+	for slot in 3:
+		club.alternates.erase(map*3+slot)
+		if club.trails.has(map*3+slot): club.trails[map*3+slot].open = false
 	park.routes.erase(map)
 	for id in features.keys():
 		if features[id].map==map: features.erase(id)
@@ -78,7 +83,7 @@ func ride(map: int, start: Vector3, end: Vector3):
 					pending.erase(id)
 					ridden += 1
 					dirty = true
-					local_rides[map] += 1
+					if map<3: local_rides[map] += 1
 					fee += Equipment.FEE
 					break
 	if fee>0:
@@ -141,10 +146,11 @@ func load_game() -> int:
 	archived = data.maps
 	var saved: Dictionary = data.get("park",{})
 	park.merge(saved,true)
+	club.merge(data.get("club",{}),true)
 	if not saved.has("sizes"):
 		park.legacy_routes = park.routes
 		park.routes = {}
-	for map in 3:
+	for map in Valley.NAMES.size():
 		if available(map): Check.survey(self,map)
 	# Grandfather equipment from careers where land unlocked the tools.
 	if not saved.has("shovel"):
@@ -158,7 +164,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
+			"club":club,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:
