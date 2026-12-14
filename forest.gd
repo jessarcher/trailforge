@@ -2,18 +2,18 @@ extends Node3D
 
 const Join = preload("res://trail_join.gd")
 const Valley = preload("res://resort/valley.gd")
-const HALF = 768
+const HALF = 1024
 const N = 2*HALF+1
 const STEP = 0.125
 const FULL_EXTENT = HALF*STEP
-const START_EXTENT := 24.0
+const START_EXTENT := 80.0
 var career := preload("res://career.gd").new()
 var removal := preload("res://removal.gd").new()
 var resort := preload("res://resort/club.gd").new()
 var park := preload("res://park.gd").new()
 var progress := preload("res://trail_progress.gd").new()
 var EXTENT: float:
-	get: return START_EXTENT if level()==0 and not course else FULL_EXTENT
+	get: return 96.0 if course else (START_EXTENT if level()==0 else FULL_EXTENT)
 var displayed_extent := 0.0
 var switching := false
 var view := preload("res://player_view.gd").new()
@@ -830,7 +830,7 @@ func preview(choice: int, angle: float, rotating := false):
 	if choice<0 or choice>=career.DESIGN_COUNT[level()]: return
 	heading = angle
 	drone.snap_anchor()
-	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected,rotating)
+	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected,rotating,int(drone.bend.value))
 	if not rotating and not drone.wood.button_pressed:
 		plan.extend_from = Join.preceding(self,plan)
 	blocked = timber.obstructs(plan)
@@ -1204,6 +1204,7 @@ func reset_map():
 	controls.clear_latches()
 	tools.debris.emitting = false
 	radius = 1
+	drone.bend.set_value_no_signal(90)
 	drone.pace.select(JumpPlan.Pace.FAST)
 	for i in drone.knobs.size(): drone.knobs[i].set_value_no_signal(0 if i==4 else 100)
 	eye.position = spawn_point()
@@ -1221,7 +1222,7 @@ func reset_map():
 
 func spawn_point() -> Vector3:
 	if course: return course.line(0)
-	return Vector3(0,0,86 if map_id==2 or map_id>=5 else 9)
+	return Vector3(0,0,career.Check.START[Valley.area_index(map_id,career.stage)]+1.5)
 
 func make_terrain():
 	if map_id==BigAir.MAP:
@@ -1360,12 +1361,18 @@ func tyre_surface(p: Vector3) -> Vector2:
 	surface.y += wear*0.22+resort.wet*0.25
 	return surface
 
+func on_berm(p: Vector3) -> bool:
+	var x := clampi(roundi(p.x/STEP)+HALF,0,N-1)
+	var z := clampi(roundi(p.z/STEP)+HALF,0,N-1)
+	return packed[z*N+x]==JumpPlan.BANK_SURFACE
+
 func base_surface(p: Vector3) -> Vector2:
 	var x := clampi(roundi(p.x/STEP)+HALF,0,N-1)
 	var z := clampi(roundi(p.z/STEP)+HALF,0,N-1)
 	var i := z*N+x
 	if packed[i]==2: return Vector2(0.96,0.095)
 	if loose.has(i): return Vector2(0.63,0.58)
+	if packed[i]==JumpPlan.BANK_SURFACE: return Vector2(1.34,0.13)
 	if packed[i]==1:
 		var drag := 0.13
 		if map_id==BigAir.MAP: drag += course.run_in_drag(p,bike.speed)

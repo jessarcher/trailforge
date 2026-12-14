@@ -203,6 +203,11 @@ func make_helmet():
 			b.tube(shell,vent+Vector3(s*0.01,0.0,-0.042),vent+Vector3(s*0.014,-0.004,0.081),0.005,b.jersey)
 		b.tube(shell,Vector3(0,-0.016,0.152),Vector3(s*0.12,0.002,0.102),0.023,b.webbing)
 		b.tube(shell,Vector3(0,-0.012,0.172),Vector3(s*0.117,0,0.12),0.006,b.jersey)
+	if b.river:
+		# Close-cropped hair below the rear edge of the full-face shell.
+		b.hair.albedo_color = Color("50382a")
+		Shape.loft(shell,[[-0.141,0.053,0.035,0.062],[-0.127,0.072,0.044,0.077],
+			[-0.093,0.092,0.054,0.090],[-0.061,0.094,0.043,0.100]],b.hair,32)
 	Shape.batch(shell)
 	if b.rider_id:
 		b.braid = Node3D.new()

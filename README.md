@@ -1,8 +1,8 @@
 # ![TrailForge](branding/logo.png)
 
-The chairlift is up for sale. You have one summer to turn a small alpine clearing into a bike park and win the lift for the club. Press **P** to meet Mia and see your next event. Press **B** to outline a roller. Dig a few scoops beside it, put them inside the outline, then hold **E** to pack the dirt once the guide turns green.
+The chairlift is up for sale. You have one summer to turn a small alpine clearing into a bike park and win the lift for the club. Press **P** to meet River and see your next event. Press **B** to outline a roller. Dig a few scoops beside it, put them inside the outline, then hold **E** to pack the dirt once the guide turns green.
 
-![Mia’s Opening Day request in the Season menu](docs/season.jpg)
+![River’s Opening Day request in the Season menu](docs/season.jpg)
 
 ## Download and play
 
@@ -68,23 +68,29 @@ Press **P → Season** on any career map. **P → How to play** explains buildin
 
 The green arrows show the route from start to finish. The game automatically connects the centres of completed features downhill. Place the entire design inside the gold boundary. Space centres at least 1.25 m apart **downhill**. Stacked features count once. Changing a slider on a roller still gives you a roller.
 
-Each chapter has a checklist, a guest rider and a hosted event. Finish the checklist and choose **Host** to race for the next unlock. You can practise as often as you like. Only a win in the hosted event advances the story.
+The starter clearing is 160 × 160 m. The full career maps are 256 × 256 m. The default gold areas grow from 28 × 116 m to 34 × 164 m, 40 × 184 m and finally 42 × 196 m. Existing terrain and unlocks carry over. Changed boundaries reset the old test runs and lap ghosts.
+
+River runs every official test. Open **P → River’s tests** to check how many builds and designs you still need. Learner, Local and Pro use different bikes and target speeds. Timed practice laps are available while you build.
+
+![River and the three test speeds](docs/river.jpg)
+
+Each chapter has a checklist and a hosted event. Finish the checklist and choose **Host** to race for the next unlock. You can practise as often as you like. Only a win in the hosted event advances the story.
 
 | Event | Get the park ready | Race goal | First win |
 | --- | --- | --- | --- |
-| Opening Day | 3 Alpine builds, 2 designs and a pass from Mia | Clear the gates and finish on the ground | $150, full Alpine Clearing, timber, the option to buy an axe and 8 main designs |
-| After School Jam | 5 Alpine builds, 3 designs, a pass from Kai and 5 Alpine contracts | Land a jump with at least 0.35 s of air | $300, Gumtree Ridge and all designs |
-| Bell Run | 3 Gumtree builds, 2 designs, a pass from Kai and 5 local contracts | Ring at least half the bells by riding through the gold flags | $500 and Gravity Run |
-| Last Chair | 3 Gravity builds, 2 designs, a pass from Zoe and 6 local contracts | Finish within 125% of Zoe’s time plus one second | $800 and Sandbox |
+| Opening Day | 15 Alpine builds, 2 designs and a learner pass | Clear the gates and finish on the ground | $150, full Alpine Clearing, timber, the option to buy an axe and 8 main designs |
+| After School Jam | 20 Alpine builds, 3 designs, a local pass and 5 Alpine contracts | Land a jump with at least 0.35 s of air | $300, Gumtree Ridge and all designs |
+| Bell Run | 22 Gumtree builds, 3 designs, a local pass and 5 local contracts | Ring at least half the bells by riding through the gold flags | $500 and Gravity Run |
+| Last Chair | 25 Gravity builds, 3 designs, a pro pass and 6 local contracts | Finish within 125% of River’s pro time plus one second | $800 and Sandbox |
 
 ![Riding between gold flags on the Bell Run course](docs/bell-run.jpg)
 
-- **Build a first trail.** Try a roller, a Compact kicker and a second roller down the centre of the starter area. Space them about 7 m apart. For a gentle line try 75% scale and 65% height. Leave space before the first roller and after the last.
+- **Build a first trail.** Try a line of 15 features with a Compact kicker between rollers down the centre of the starter area. Space them about 7 m apart. For a gentle line try 75% scale and 65% height. Leave space before the first roller and after the last.
 - **Check the map.** Gold dots count. Grey dots sit outside the area or too close together. Changing the area keeps builds and earnings. A changed route needs a new guest test and a new fastest lap.
-- **Test with a guest.** Choose the test in Season. Every guest needs to get airborne, land safely and finish. If you see **Bad trail — rebuild**, add a kicker after a straight run-in. Check Guest riders for feedback. Edit the trail and send them again.
+- **Test with a guest.** Choose the test in Season. Every guest needs to get airborne, land safely and finish. If you see **Bad trail — rebuild**, add a kicker after a straight run-in. Check River’s tests for feedback. Edit the trail and send them again.
 - **Race.** Ride through the gates in order and finish on the ground. Use **Trail area** to practise against your best ghost. End a run with **Esc → Bike park → Trail area → End run**.
 - **Spend your winnings.** Open **P → Shop** to upgrade your shovel and axe separately. You keep each tool across every map in that save.
-- **Chase gold.** Replay events to improve your medals. Contracts pay once per map. Complete seven local contracts and beat Zoe on a long route for the Park Cup. Earn all 36 contracts for Park Legend.
+- **Chase gold.** Replay events to improve your medals. Contracts pay once per map. Complete seven local contracts and beat River on a long route for the Park Cup. Earn all 36 contracts for Park Legend.
 
 Existing saves keep unlocked land, terrain, gear, medals and earnings. Build 28 and earlier did not save design types for finished trails. Build new features inside the outline and run a fresh guest test for your next event. The new areas replace manually recorded routes. Choose **Esc → Saves → New game** on an empty slot to play from Opening Day.
 
@@ -137,7 +143,7 @@ The marked line is about 700 m long with a 46 m drop. Pedal to 36 km/h before th
 
 Every jump, bank, roller, bowl and connector is a build-menu design. The map provides the underlying hillside and signs. In God Mode, press **B** on any map and open **Switchback builds** to copy the exact slider settings and material. Move or rotate the outline as usual. The slope, nearby builds and approach speed still affect the ride.
 
-The line uses the **Trail** setting. Skyline is a 100% tabletop at twice the standard width. Each 180° bend uses two quarter-circle berms, each set to 410% scale, 65% width, 40% height and 160% length. Leave enough straight trail after each landing for both tyres to settle before the next turn.
+The line uses the **Trail** setting. Skyline is a 100% tabletop at twice the standard width. Each 180° bend uses two quarter-circle berms, each set to 410% scale, 65% width, 40% height and a 21 m radius. Leave enough straight trail after each landing for both tyres to settle before the next turn.
 
 </details>
 
@@ -190,7 +196,9 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 
 Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys. You start with **1–6**, including Landing. Opening Day unlocks 7 and 8. After School Jam unlocks More.
 
-**Make a 180° berm.** Finish one dirt berm, then press **B → J** and click it. The arrow shows the exit. Choose **Continue berm** or press **T** to put a matching quarter turn there. Leave **Join bank** on, press **Enter**, then fill and pack the outline as usual. The bank stays raised through the middle of the turn. For a manually placed second berm, press **M** when the preview offers **Join bank**.
+**Shape a turn.** Adjust **Turn angle** from 60° to 150°. Increase the **Radius** for a faster turn. Pair two 90° pieces for a hairpin. Try 410% scale, 65% width, 40% height and a 21 m radius for a sweeping 35–45 km/h bend. New banks have a wider riding line, a taller outer wall and more grip. Old banks keep their original dimensions.
+
+**Make a 180° berm.** Finish one 90° dirt berm, then press **B → J** and click it. The arrow shows the exit. Choose **Continue berm** or press **T** to put a matching quarter turn there. Leave **Join bank** on, press **Enter**, then fill and pack the outline as usual. The bank stays raised through the middle of the turn. For a manually placed second berm, press **M** when the preview offers **Join bank**.
 
 **Merge two finished builds.** Press **B → J** or click **Merge builds** in the top right. Click two touching or overlapping dirt features. If they overlap, click an exposed part of each. Fly around the preview, then press **Enter** to keep the join, **Choose again** to try another pair or **Esc** to cancel. **Z** undoes the join and keeps both builds. Merging reshapes existing dirt without awarding another build. Timber, built-in tracks and older untracked patches can't be selected.
 
@@ -230,7 +238,7 @@ Jump takeoffs rise all the way to the lip, with a wider riding line and straight
 Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and turn it up for a later, steeper rise without moving the crest. The preview and dirt estimate update together. **Reset shape** restores Fast, the default dimensions and lip. Berm, landing, trail straight and bomb hole designs hide the lip slider.
 
 1. Fly with **WASD**. Hold **Space** to climb, **Ctrl** to descend or **Shift** for speed. **Right drag** to look around and scroll to fly along the viewing direction. **F** frames your design and **Home** returns the camera to your builder. Moving the camera leaves the outline in place.
-2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
+2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. The berm's radius slider controls the length of the arc at a given angle. A berm's width is limited by the inside of its turn.
 3. Hold **Q / E** to rotate freely. Tap for a half-degree adjustment. **G** cycles through 0.25 m, 0.5 m and 1 m position grids and free placement. Dragging and arrow-key nudges keep your chosen angle. For exact turns, the panel buttons step to the next 15° mark on a grid or turn 5° in free placement.
 4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
 5. Right-click inside the outline to spread scoops if the design needs dirt. Each guided deposit adds extra fill. The preview and guide show the full scoops needed. A default Fast tabletop on clear ground takes about 14 full scoops, a kicker about five and a roller about two. Small brushes can carry partial scoops. Freehand digging and timber costs stay the same. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design on that map.

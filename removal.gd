@@ -34,7 +34,7 @@ func shape(f: Dictionary) -> Plan:
 	if not f.has("recipe"): return null
 	var a: Array = f.recipe
 	var plan := Plan.new(game,f.center,a[3],a[0],a[4]/100.0,f.get("merge",false),
-		Vector3(a[5],a[6],a[7])/100.0,a[8]/100.0,a[9]/100.0,a[10],true)
+		Vector3(a[5],a[6],a[7])/100.0,a[8]/100.0,a[9]/100.0,a[10],true,a[12] if a.size()>12 else -1)
 	plan.recipe[11] = a[11]
 	return plan
 
@@ -138,7 +138,7 @@ func prepare():
 			if mask: h = other.joined_height(h,height,base)
 			if other.recipe[11] and not other.grade_run: h = maxf(h,height)
 			height = h
-			mask = 2 if other.recipe[11] else 1
+			mask = 2 if other.recipe[11] else (Plan.BANK_SURFACE if other.turn!=0 and not other.old_bank else 1)
 		target[j] = height
 		masks[j] = mask
 		for side in 4:
@@ -150,7 +150,7 @@ func prepare():
 			if patch.map!=game.map_id or feature_id in [patch.a,patch.b]: continue
 			for k in patch.cells.size():
 				var i: int = patch.cells[k]
-				if region.has(i) and masks[region[i]]==1:
+				if region.has(i) and masks[region[i]] in [1,Plan.BANK_SURFACE]:
 					target[region[i]] = patch.y[k]
 	active = true
 	progress = 0

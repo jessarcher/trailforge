@@ -145,6 +145,27 @@ func restore(world):
 	world.spare_soil = saved.spare
 	world.refresh_tiles(saved.tiles)
 
+# Heights and masks are stored in 8 m tiles. Only tile IDs, cell keys
+# and saved joins need moving when we add terrain around the old centre.
+static func reindex(index: int, old_width: int, new_width: int) -> int:
+	var shift := floori((new_width-old_width)*0.5)
+	return (floori(float(index)/old_width)+shift)*new_width+index%old_width+shift
+
+func expand_grid(old_tiles: int, new_tiles: int):
+	if old_tiles==new_tiles: return
+	var old_n := old_tiles*64+1
+	var new_n := new_tiles*64+1
+	for saved in archived.values():
+		for j in saved.tiles.size():
+			saved.tiles[j] = reindex(saved.tiles[j],old_tiles,new_tiles)
+		for key in ["boards","loose"]:
+			var moved := {}
+			for i in saved[key]: moved[reindex(i,old_n,new_n)] = saved[key][i]
+			saved[key] = moved
+	for patch in joins:
+		for j in patch.cells.size():
+			patch.cells[j] = reindex(patch.cells[j],old_n,new_n)
+
 func load_game() -> int:
 	if path=="" or not FileAccess.file_exists(path): return 0
 	var file := FileAccess.open_compressed(path,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
@@ -166,6 +187,7 @@ func load_game() -> int:
 		for i in 3:
 			if data.get("finished",[false,false,false])[i]: local_rides[i] = maxi(3,local_rides[i])
 	archived = data.maps
+	expand_grid(data.get("tiles_per_side",24),32)
 	var saved: Dictionary = data.get("park",{})
 	park.merge(saved,true)
 	club.merge(data.get("club",{}),true)
@@ -185,7 +207,7 @@ func save(world):
 	snapshot(world)
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
-		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
+		file.store_var({"version":1,"tiles_per_side":world.TILES,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
 			"club":club,"extras":extras,"joins":joins,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()

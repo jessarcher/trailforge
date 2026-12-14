@@ -37,4 +37,6 @@ func _draw():
 		for side in [-11,11]:
 			draw_line(top+Vector2(side,32),top+Vector2(side,42),NIGHT,2,true)
 	draw_rect(Rect2(0,113,300,24),NIGHT)
+	if chapter==0:
+		draw_texture_rect(preload("res://racing/river.svg"),Rect2(190,8,98,98),false)
 	draw_string(ThemeDB.fallback_font,Vector2(15,129),"LAST CHAIR     /     SUMMER SERIES",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ffe2a7"))

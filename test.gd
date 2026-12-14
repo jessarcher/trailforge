@@ -418,16 +418,16 @@ func check_terrain(game) -> bool:
 		for t in [0.1,0.5,0.9]:
 			var uv = design.trail_coords(design.trail_point(0.3,t)-design.center)
 			if not uv.is_equal_approx(Vector2(0.3,t)): return false
-	if game.EXTENT!=96 or game.STEP!=0.125: return false
+	if game.EXTENT!=128 or game.STEP!=0.125: return false
 	var far_mesh = game.chunks[0].mesh
 	game.stroke(Vector3(88,0,88),-1)
 	if game.chunks[0].mesh!=far_mesh or game.history.back().cells.size()>300: return false
 	# Four separate meshes share the vertex at (88,88).
 	var y: float = game.elevation(Vector3(88,0,88))
-	for z in [22,23]:
-		for x in [22,23]:
+	for z in [26,27]:
+		for x in [26,27]:
 			var tile = game.chunks[z*game.TILES+x].mesh.surface_get_arrays(0)
-			var idx = (23-z)*game.TILE*(game.TILE+1)+(23-x)*game.TILE
+			var idx = (27-z)*game.TILE*(game.TILE+1)+(27-x)*game.TILE
 			if not is_equal_approx(tile[Mesh.ARRAY_VERTEX][idx].y,y): return false
 	return true
 
@@ -456,6 +456,8 @@ func check_new_features(game) -> bool:
 						if game.heights[i]+0.00001<before[i]: return false
 				if overlap==0: return false
 	menu.set_god_mode(false)
+	# Start at the approach to the test tabletop, not the distant trailhead.
+	game.eye.position = Vector3(0,game.elevation(Vector3(0,0,9))+1.65,9)
 	menu.open()
 	menu.open_garage()
 	menu.pickers[0].color = Color.BLUE
@@ -904,6 +906,8 @@ func check_forestry(game) -> bool:
 	if paused or game.map_id!=1 or timber.logs!=0 or not game.woodland.bush: return false
 	key(game,KEY_2)
 	if not timber.equipped or game.shovel.visible or not timber.axe.visible: return false
+	# The persisted first tree and the timber test jump are in the old clearing.
+	game.eye.position = Vector3(0,game.elevation(Vector3(0,0,9))+1.65,9)
 	var tree = timber.trunks[0]
 	game.eye.look_at(tree.position+Vector3.UP*1.3)
 	if timber.aim()!=0 or not game.tree_contact(tree.position,0.2): return false
@@ -1055,7 +1059,7 @@ func check_career(game) -> bool:
 	var c = game.career
 	var menu = game.pause_menu
 	var tool = game.timber
-	if game.EXTENT!=24 or game.scoop_limit!=3 or c.stage!=0: return false
+	if game.EXTENT!=80 or game.scoop_limit!=3 or c.stage!=0: return false
 	game.begin_design(Vector3.ZERO)
 	key(game,KEY_8)
 	key(game,KEY_9)
@@ -1072,7 +1076,7 @@ func check_career(game) -> bool:
 	key(game,KEY_2)
 	if tool.equipped or game.map_id!=0: return false
 	menu.set_god_mode(true)
-	if game.EXTENT!=96 or game.level()!=4 or not tool.trunks[0].visible: return false
+	if game.EXTENT!=128 or game.level()!=4 or not tool.trunks[0].visible: return false
 	game.begin_design(Vector3.ZERO)
 	game.preview(9,0)
 	game.drone.wood.button_pressed = true
@@ -1108,7 +1112,7 @@ func check_career(game) -> bool:
 	game.bike.speed = 6
 	for n in 6: game._process(0.08)
 	# The former distance and build counters alone cannot open land.
-	if c.stage!=0 or game.scoop_limit!=3 or game.EXTENT!=24: return false
+	if c.stage!=0 or game.scoop_limit!=3 or game.EXTENT!=80: return false
 	game.stop_ride()
 	for n in 12: game._process(0.09)
 	if game.bike.visible or not game.view.follow.current: return false
@@ -1194,7 +1198,7 @@ func check_season(game) -> bool:
 		if game.map_id!=map or c.stage!=stage: return false
 		if b.visible: game.stop_ride(false)
 		if stage==1:
-			if game.scoop_limit!=3 or game.axe_tier!=-1 or game.EXTENT!=96: return false
+			if game.scoop_limit!=3 or game.axe_tier!=-1 or game.EXTENT!=128: return false
 			var wallet: int = park.data.credits
 			park.buy(1)
 			park.buy(0)
@@ -1214,14 +1218,17 @@ func check_season(game) -> bool:
 		var start: float = c.Check.START[stage]
 		if map==0: game.reset_map()
 		for idx in park.Season.FEATURES[stage]:
-			var kind: int = [0,1,0,2,0][idx]
-			var offset: int = [6,13,20][idx] if stage==0 else [10,22,32,43,54][idx]
-			var plan = game.JumpPlan.new(game,Vector3(0,0,start-offset),0,kind,0.75,false,Vector3(1,0.65,1),0,1,game.JumpPlan.Pace.COMPACT)
+			var kind: int = 1 if idx==1 else (2 if idx==4 and stage>0 else 0)
+			var offset: float = 7+idx*7
+			# Stretch the rollers on the steep fall line to avoid bucking
+			# the rider over the bars as they pick up speed.
+			var dims := Vector3(1,0.4,1.65) if stage==3 and idx>=5 else Vector3(1,0.65,1)
+			var plan = game.JumpPlan.new(game,Vector3(0,0,start-offset),0,kind,0.75,false,dims,0,1,game.JumpPlan.Pace.COMPACT)
 			plan.finish(game)
 			c.complete(map,plan)
 		if park.ready_for(stage) or park.route.builds.size()!=park.Season.FEATURES[stage]: return false
 		if not park.begin(park.Mode.GUEST,park.Season.RIDER[stage]): return false
-		for frame in 1600:
+		for frame in 3000:
 			game.tick(1.0/60)
 			if not park.active: break
 		if not park.route.has("air"+str(park.Season.RIDER[stage])): return false
@@ -1231,19 +1238,19 @@ func check_season(game) -> bool:
 			# finish the local contracts without hosting an event.
 			for visitor in ([0,1] if stage==3 else [0]):
 				if not park.begin(park.Mode.GUEST,visitor): return false
-				for frame in 1800:
+				for frame in 3000:
 					game.tick(1.0/60)
 					if not park.active: break
 			if not park.begin(park.Mode.RACE): return false
 			park.countdown = 0
-			for frame in 1200:
+			for frame in 2100:
 				b.advance(game,1.0/60,1,0,stage==3 and b.speed>15)
 				park.step(1.0/60)
 				if not park.active: break
 		if not park.ready_for(stage) or c.stage!=stage: return false
 		if not park.begin(park.Mode.RACE,0,stage): return false
 		park.countdown = 0
-		for frame in 1200:
+		for frame in 2100:
 			b.advance(game,1.0/60,1,0,stage==3 and b.speed>15)
 			park.step(1.0/60)
 			if not park.active: break
@@ -1497,7 +1504,7 @@ func check_summit(game) -> bool:
 	var persisted: bool = other.best==game.jumps.best
 	other.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.jumps.path))
-	return persisted and game.map_id==0 and game.EXTENT==24 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0
+	return persisted and game.map_id==0 and game.EXTENT==80 and game.heights==previous and not game.career.archived.has(4) and game.career.built==1 and game.career.ridden==0
 
 func check_park(game) -> bool:
 	var park = game.park
@@ -1508,49 +1515,56 @@ func check_park(game) -> bool:
 	for tab in menu.park_menu.TABS.size(): menu.park_menu.page(tab)
 	menu.park_menu.close()
 	menu.resume()
-	if park.route.area.size!=Vector2(12,30): return false
+	if park.route.area.size!=Vector2(28,116): return false
 	park.resize_area(125)
-	if park.route.area.size.x!=15: return false
-	var side: int = game.career.complete(0,game.JumpPlan.new(game,Vector3(6.5,0,4),0,0))
-	if park.route.builds!=[side] or not park.route.points.has(Vector3(6.5,0,4)): return false
+	if park.route.area.size.x!=35: return false
+	var side: int = game.career.complete(0,game.JumpPlan.new(game,Vector3(16,0,4),0,0))
+	if park.route.builds!=[side] or not park.route.points.has(Vector3(16,0,4)): return false
 	park.resize_area(100)
 	if not park.route.builds.is_empty(): return false
 	game.career.undo(0,side)
 	# Flat terrain must fail even if the guest finishes. An off-line
-	# build, a stack at one point and three identical rollers cannot qualify.
-	if not park.begin(park.Mode.GUEST,0): return false
-	for frame in 720:
+	# build, a stack at one point and 15 identical rollers cannot qualify.
+	if park.begin(park.Mode.GUEST,0) or "15 builds" not in park.message: return false
+	# Test a flat, recorded route with no actual airtime.
+	for idx in 15:
+		game.career.complete(0,game.JumpPlan.new(game,Vector3(0,0,65-idx*7),0,idx%2,0.6))
+		if idx==13 and park.begin(park.Mode.GUEST,0): return false
+	if not park.begin(park.Mode.GUEST,0) or not park.guest.model.river: return false
+	for frame in 1800:
 		game.tick(1.0/60)
 		if not park.active: break
 	if park.has(2) or not "Bad trail" in park.message: return false
+	game.reset_map()
 	for pace in [0.6,1.0]:
 		if not park.begin(park.Mode.RACE): return false
 		park.countdown = 0
-		for frame in 520:
+		for frame in 1500:
 			bike.advance(game,1.0/60,pace,0,false)
 			park.step(1.0/60)
 			if not park.active: break
 	if not park.has(6) or not park.route.has("best"): return false
 	var origin: Vector3 = park.route.points[0]
-	for x in [6.5,0,0]:
+	for x in [16,0,0]:
 		game.career.complete(0,game.JumpPlan.new(game,origin+Vector3(x,0,-6),0,0))
 	if park.route.builds.size()!=1: return false
 	park.resize_area(125)
 	if park.route.builds.size()!=1 or park.route.builds[0]!=game.career.serial: return false
 	park.resize_area(100)
-	for offset in [13,20]:
+	for index in range(1,15):
+		var offset := 6+index*7
 		game.career.complete(0,game.JumpPlan.new(game,origin+Vector3(0,0,-offset),0,0))
-	if park.route.styles!=1 or park.Season.task(park,0)[0]!=park.Season.Task.VARIETY: return false
+	if park.begin(park.Mode.GUEST,0) or park.route.styles!=1 or park.Season.task(park,0)[0]!=park.Season.Task.VARIETY: return false
 	var kicker_id := 0
 	for j in 3:
 		var plan = game.JumpPlan.new(game,origin+Vector3(0,0,-6-j*7),0,1 if j==1 else 0,0.75,false,Vector3(1,0.65,1),0,1,game.JumpPlan.Pace.COMPACT)
 		plan.finish(game)
 		var id: int = game.career.complete(0,plan)
 		if j==1: kicker_id = id
-	if park.route.builds.size()!=3 or park.route.styles!=2 or park.ready_for(0): return false
+	if park.route.builds.size()!=15 or park.route.styles!=2 or park.ready_for(0): return false
 	for guest in 3:
 		if not park.begin(park.Mode.GUEST,guest): return false
-		for frame in 720:
+		for frame in 1800:
 			game.tick(1.0/60)
 			if not park.active: break
 		if park.active or not bike.visible or not bike.chase.current: return false
@@ -1558,7 +1572,7 @@ func check_park(game) -> bool:
 	for race in 2:
 		if not park.begin(park.Mode.RACE): return false
 		park.countdown = 0
-		for frame in 360:
+		for frame in 1500:
 			bike.advance(game,1.0/60,1,0,false)
 			park.step(1.0/60)
 			if not park.active: break

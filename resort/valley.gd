@@ -30,17 +30,17 @@ const PARTS := ["Frame","Fork","Shock","Wheels","Tyres","Brakes","Drivetrain","P
 const EFFECT := ["Easier acceleration","Front travel","Rear travel on full suspension","Lower rolling drag","Corner grip","Stopping power","Pedalling power","Hop impulse","Steering response","Skid control","Pedalling efficiency"]
 const CHAPTERS := ["Local diggers","Opening weekend","Heavy equipment","Across the valley","After the storm","The factory team","Freeride festival","World championships"]
 const LETTERS := [
-	"Mia   /   Give us a place to ride. I’ll tell my friends when you open the gates.",
+	"River   /   Give us a place to ride. I’ll tell my friends when you open the gates.",
 	"Kai   /   There’s a queue at the trailhead. Put up a sign and give them a reason to stay.",
 	"Sal   /   I’ve got an old wheelbarrow and a crew looking for work. Let’s cut a second line.",
 	"Zoe   /   North Peak just opened across the valley. Win riders back with a faster line and a film.",
 	"Sal   /   Last night’s storm tore up the trails. Repair the surface before the next race.",
 	"Kai   /   Your clip made the team shortlist! Give the sponsors a reason to sign.",
-	"Mia   /   The first festival is ours. I’m on the mic. You’re on the big line.",
+	"River   /   The first festival is ours. I’m on the mic. You’re on the big line.",
 	"Zoe   /   One more tour. Build at every stop, then bring the title home at the Summit."]
 # Five objectives per chapter. Already achieved milestones count retroactively.
 const QUESTS := [
-	["Finish builds","built",3],["Win Opening Day","stage",1],["Open a trail in Trails","opened",1],["Sell passes","tickets",3],["Receive visitor reviews","reviews",3],
+	["Finish builds","built",15],["Win Opening Day","stage",1],["Open a trail in Trails","opened",1],["Sell passes","tickets",3],["Receive visitor reviews","reviews",3],
 	["Name a trail","named",1],["Build facilities","shops",2],["Finish timed laps","laps",2],["Sell passes","tickets",15],["Win After School Jam","stage",2],
 	["Buy or rent a machine","machines",1],["Hire crew","staff",1],["Build with timber","wood",1],["Open two different trails","opened",2],["Build in two parks","parks",2],
 	["Post a riding clip","posts",1],["Reach followers","fans",50],["Beat North Peak’s 3.8 stars on one trail","rated",1],["Sell passes","tickets",35],["Win Bell Run","stage",3],

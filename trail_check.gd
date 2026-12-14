@@ -1,10 +1,10 @@
 extends RefCounted
 
 const SPACING := 1.25
-const START := [15.0,44.0,58.0,74.0]
-const LENGTH := [30.0,80.0,100.0,114.0]
-const WIDTH := [12.0,18.0,22.0,26.0]
-const MIN_LENGTH := [22,64,85,110]
+const START := [72.0,86.0,106.0,122.0]
+const LENGTH := [116.0,164.0,184.0,196.0]
+const WIDTH := [28.0,34.0,40.0,42.0]
+const MIN_LENGTH := [90,128,150,160]
 
 static func boundary(chapter: int, percent: int) -> Rect2:
 	var width: float = WIDTH[chapter]*percent/100
@@ -46,7 +46,9 @@ static func survey(career, map: int):
 		var key := map*3+i
 		if i==slot or not career.club.alternates.has(key): continue
 		var other: Dictionary = career.club.alternates[key]
-		if other.has("area"): career.club.alternates[key] = route_for(career,map,other.area,other)
+		var plot := boundary(chapter,career.club.sizes.get(key,100))
+		plot.position.x += [0,-43,43][i]
+		career.club.alternates[key] = route_for(career,map,plot,other)
 
 static func route_for(career, map: int, area: Rect2, previous: Dictionary) -> Dictionary:
 	var ids := []

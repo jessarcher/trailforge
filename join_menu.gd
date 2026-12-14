@@ -73,7 +73,7 @@ func begin():
 	ui.ghost.clear_surfaces()
 	ui.lattice.clear_surfaces()
 	ui.info.modulate = Color.WHITE
-	ui.info.text = "MERGE    /    Click two finished dirt builds that touch or overlap.\nWASD   Fly     Space / Ctrl   Up / down     Right drag   Look     Wheel   Zoom\nClick a berm and press T to line up another quarter turn."
+	ui.info.text = "MERGE    /    Click two finished dirt builds that touch or overlap.\nWASD   Fly     Space / Ctrl   Up / down     Right drag   Look     Wheel   Zoom\nClick a berm and press T to line up another berm."
 	restart()
 
 func restart():
@@ -188,11 +188,12 @@ func commit():
 func continue_berm():
 	if first<0 or not extend.visible: return
 	var base: Plan = game.removal.shape(game.removal.feature(first))
-	var angle: float = base.recipe[3]-base.turn*PI/2
+	var angle: float = base.recipe[3]-base.turn*base.sweep
 	var offset := base.trail_point(0,0)-base.center
-	game.anchor = base.trail_point(0,1)-offset.rotated(Vector3.UP,-base.turn*PI/2)
+	game.anchor = base.trail_point(0,1)-offset.rotated(Vector3.UP,-base.turn*base.sweep)
 	close()
 	for i in 6: ui.knobs[i].set_value_no_signal(base.recipe[4+i])
+	ui.bend.set_value_no_signal(roundi(rad_to_deg(base.sweep)))
 	ui.spacing.select(0)
 	ui.wood.set_pressed_no_signal(false)
 	game.merge_button.set_pressed_no_signal(true)

@@ -280,7 +280,7 @@ func track_jump(world, before: Vector3):
 
 # The circular tyre rolls over the highest supporting sample under its arc.
 # Return axle height, longitudinal grade and cross slope.
-func tyre(world, p: Vector3, dir: Vector3) -> Vector3:
+func tyre(world, p: Vector3, dir: Vector3, berm := false) -> Vector3:
 	var at := p
 	var y: float = world.elevation(p)+radius
 	for f in [-0.86,-0.60,-0.32,0.32,0.60,0.86]:
@@ -297,6 +297,14 @@ func tyre(world, p: Vector3, dir: Vector3) -> Vector3:
 	var right: float = world.elevation(at+across)
 	var centre: float = world.elevation(at)
 	y += maxf(0,maxf(left,right)-centre-half_width*0.31)*0.74
+	# Average the bank normal over the tyre contact patch. Keep the
+	# existing short samples at takeoffs so the lip stays crisp.
+	if berm:
+		var patch := dir*0.16
+		var cross_patch := dir.cross(Vector3.UP)*0.10
+		var grade: float = (world.elevation(at+patch)-world.elevation(at-patch))/0.32
+		var cross_grade: float = (world.elevation(at+cross_patch)-world.elevation(at-cross_patch))/0.20
+		return Vector3(y,grade,cross_grade)
 	var run := dir*0.085
 	var slope: float = (world.elevation(at+run)-world.elevation(at-run))/0.17
 	return Vector3(y,slope,(right-left)/(2*half_width))
@@ -412,7 +420,8 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 	for i in 2:
 		var side := 1.0 if i==0 else -1.0
 		var hub := position+dir*reach*side
-		var ground := tyre(world,hub,dir)
+		var berm: bool = world.has_method("on_berm") and world.on_berm(hub)
+		var ground := tyre(world,hub,dir,berm)
 		var slope := ground.y
 		if i==1: rear_grade = atan(slope)
 		var depth := ground.x-position.y-side*rise
@@ -449,11 +458,14 @@ func integrate(world, pedal: float, steering: float, front_brake: bool, rear_bra
 		# Separate compression and rebound damping and a progressive end stop.
 		var damping := sqrt(2*stiffness)*(0.64 if closing>=0 else 0.73*spec_return)
 		stiffness *= 1.0+0.24*smoothstep(0.55,1,depth/maxf(0.02,travel[i]))
+		# Dampen the rebound across a bank and resolve the support along
+		# its normal. A steep wall shouldn't kick the bike straight up.
+		if berm and closing<0: damping *= 1.18
 		var force := stiffness*maxf(0,depth)+damping*closing
 		var excess := depth-give-0.012
 		if excess>0:
 			force += 2700*excess+maxf(0,closing)*30
-		force = clampf(force/(1+slope*slope),0,220)
+		force = clampf(force/(1+slope*slope+(ground.z*ground.z*0.45 if berm else 0.0)),0,220)
 		var surface: Vector2 = world.tyre_surface(hub) if has_surface else Vector2(1,0.24)
 		tyre_grip[i] = surface.x*spec_grip
 		rolling_drag += force*surface.y*spec_roll

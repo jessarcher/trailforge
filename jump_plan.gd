@@ -7,6 +7,7 @@ const NAMES = ["Roller", "Kicker", "Tabletop", "Left berm", "Right berm", "Landi
 	"Left hip", "Right hip", "Left shark fin", "Right shark fin",
 	"Spine", "Dirt quarter", "Volcano", "Halfpipe", "Trail straight"]
 const BASIC_COUNT = 8
+const BANK_SURFACE := 3
 const GROUPS = ["JUMPS & DROPS","PUMP TRACK","DIRECTIONAL","DIRT PARK","CONNECTORS"]
 const HOLE = 7
 const TRAIL = 24
@@ -25,6 +26,8 @@ const TRAIL_RUNS = {1:6.0,2:16.5,5:9.5,6:16.5,8:18.5,9:20.0,10:22.0,11:10.0,
 enum Pace { FAST, TRAIL, COMPACT }
 var turn := 0.0
 var bend_radius := 0.0
+var sweep := PI/2
+var old_bank := false
 var scale_factor: float
 var grade_height: float
 var grade: float
@@ -53,7 +56,7 @@ var recipe := []
 var extend_from := -1
 var lip := 1.0
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST, outline_only := false):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST, outline_only := false, bend_degrees := 90):
 	lip = clampf(steepness,0.6,2.2)
 	recipe = [choice,point.x,point.z,wrapf(heading,-PI,PI),roundi(factor*100),roundi(dimensions.x*100),
 		roundi(dimensions.y*100),roundi(dimensions.z*100),roundi(skew*100),roundi(lip*100),pace,0]
@@ -72,10 +75,18 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	follow_ground = world.course!=null or kind==TRAIL
 	grade_run = world.map_id in [1,2] and kind in TRAIL_RUNS and pace==Pace.FAST
 	if kind in [3,4]:
-		# The inside radius must stay positive.
-		size.x = minf(size.x,size.z*1.21)
 		turn = -1.0 if kind==3 else 1.0
 		bend_radius = size.z/(PI/2)
+		old_bank = bend_degrees<0
+		if not old_bank:
+			# Add turn angle without tightening the riding radius. Keep
+			# length as the independent radius control in the designer.
+			recipe.append(clampi(bend_degrees,60,150))
+			sweep = deg_to_rad(recipe[12])
+			size.x *= 1.25
+			size.y *= 1.32
+		size.x = minf(size.x,size.z*1.21)
+		size.z = sweep*bend_radius
 	center = Vector3(point.x,0,point.z)
 	grade = world.grade
 	grade_height = world.elevation(center,world.original)
@@ -134,7 +145,7 @@ func deposit(volume: float, missing: float) -> float:
 func inside_grid(world, p: Vector3) -> bool:
 	return maxf(absf(p.x),absf(p.z))<world.EXTENT
 
-# Both directions use the same quarter-circle parameterisation. For berms
+# Both directions use the same circular parameterisation. For berms
 # u goes from the inside edge (-1) to the outside bank (+1), t follows the arc.
 func trail_coords(d: Vector3) -> Vector2:
 	return coordinates(d,forward,size,turn,bend_radius)
@@ -146,12 +157,12 @@ static func coordinates(d: Vector3, direction: Vector3, bounds: Vector3, curve: 
 		return Vector2(x*2/bounds.x,z/bounds.z+0.5)
 	var radial := radius-curve*x
 	var u := (Vector2(radial,z).length()-radius)*2/bounds.x
-	return Vector2(u,atan2(z,radial)/(PI/2)+0.5)
+	return Vector2(u,atan2(z,radial)/(bounds.z/radius)+0.5)
 
 func trail_point(u: float,t: float) -> Vector3:
 	if turn==0:
 		return center+side*u*size.x*0.5+forward*(t-0.5)*size.z
-	var angle := (t-0.5)*PI/2
+	var angle := (t-0.5)*sweep
 	var r := bend_radius+u*size.x*0.5
 	return center+side*turn*(bend_radius-r*cos(angle))+forward*r*sin(angle)
 
@@ -190,7 +201,15 @@ func cut(x: float) -> float:
 func mound(t: float, start: float, crest: float, end: float) -> float:
 	return ramp((t-start)/(crest-start))*cut((end-t)/(end-crest))
 
+func bank_fade(t: float) -> float:
+	return smoothstep(0,0.32 if old_bank else 0.41,t)
+
 func bank(u: float) -> float:
+	if not old_bank:
+		# A low inside lane opens into a progressively steeper wall.
+		# Round both the top and the toe so tyre normals stay continuous.
+		var rise := clampf((u+1)/1.69,0,1)
+		return size.y*smoothstep(0,1,pow(rise,2.65))*(1-smoothstep(0.69,1,u))
 	var face_ratio := clampf((u+1)/1.58,0,1)
 	return size.y*smoothstep(0,1,face_ratio*face_ratio)*(1-smoothstep(0.58,1,u))
 
@@ -199,7 +218,7 @@ func profile(u: float,t: float) -> float:
 	t -= bias*t*(1-t)
 	if turn!=0:
 		# Gentle entry, rising riding face, rounded crest and short backslope.
-		return bank(u)*smoothstep(0,0.32,minf(t,1-t))
+		return bank(u)*bank_fade(minf(t,1-t))
 	var shape := 0.0
 	match kind:
 		TRAIL: shape = smoothstep(0,0.12,minf(t,1-t))
@@ -295,8 +314,8 @@ func wire_point(world, u: float, t: float) -> Vector3:
 	if world.packed[i]!=0:
 		p.y = joined_height(p.y,foundation(world,i),world.original[i])
 	if merge and extend_from>=0 and t<0.56:
-		var bank_y: float = world.elevation(p,world.original)+bank(u)*smoothstep(0,0.32,1-t+bias*t*(1-t))
-		p.y = lerpf(p.y,bank_y,1-smoothstep(0.32,0.56,t))
+		var bank_y: float = world.elevation(p,world.original)+bank(u)*bank_fade(1-t+bias*t*(1-t))
+		p.y = lerpf(p.y,bank_y,1-smoothstep(0.41,0.56,t))
 	p.y += 0.035
 	return p
 
@@ -327,7 +346,7 @@ func finish(world, wood := false):
 		var i := cells[j]
 		if not wood:
 			world.heights[i] = target[j]
-			world.packed[i] = 1
+			world.packed[i] = BANK_SURFACE if turn!=0 and not old_bank else 1
 			continue
 		world.heights[i] = target[j] if grade_run else maxf(world.heights[i],target[j])
 		world.packed[i] = 2

@@ -5,7 +5,7 @@ const Plan = preload("res://jump_plan.gd")
 # Only join banks that flow in the same direction. Across an S-turn
 # the bank needs to change sides, so keep the two tapers and fair the seam.
 static func outlet(p: Plan) -> Vector3:
-	return p.forward.rotated(Vector3.UP,-p.turn*PI/4)
+	return p.forward.rotated(Vector3.UP,-p.turn*p.sweep*0.5)
 
 static func continues(a: Plan, b: Plan) -> bool:
 	if a.turn==0 or a.turn!=b.turn: return false
@@ -14,7 +14,7 @@ static func continues(a: Plan, b: Plan) -> bool:
 	var limit := minf(minf(a.size.x,b.size.x),minf(a.size.z,b.size.z)*0.47)
 	if exit.distance_to(entry)>limit: return false
 	var direction := outlet(a)
-	return direction.dot(b.forward.rotated(Vector3.UP,b.turn*PI/4))>0.42 and absf((entry-exit).dot(direction.cross(Vector3.UP)))<limit*0.50
+	return direction.dot(b.forward.rotated(Vector3.UP,b.turn*b.sweep*0.5))>0.42 and absf((entry-exit).dot(direction.cross(Vector3.UP)))<limit*0.50
 
 # Offer M even if a clean end-to-end join falls between grid vertices.
 static func preceding(w, plan: Plan) -> int:
@@ -37,7 +37,7 @@ static func preceding(w, plan: Plan) -> int:
 static func bank_height(p: Plan, uv: Vector2, end: bool) -> float:
 	var t := clampf(uv.y,0,1)
 	t -= p.bias*t*(1-t)
-	return p.bank(uv.x)*smoothstep(0,0.32,t if end else 1-t)
+	return p.bank(uv.x)*p.bank_fade(t if end else 1-t)
 
 # Select cells shared by the two surfaces or directly across a grid edge.
 # Bounding boxes alone include empty ground inside the curve of a berm.
@@ -48,13 +48,13 @@ static func contact(w, a: Plan, b: Plan, bounds: Rect2) -> Dictionary:
 	for z in range(maxi(lo.y,1-w.HALF),mini(hi.y+1,w.HALF)):
 		for x in range(maxi(lo.x,1-w.HALF),mini(hi.x+1,w.HALF)):
 			var i: int = (z+w.HALF)*w.N+x+w.HALF
-			if w.packed[i]!=1: continue
+			if w.packed[i] not in [1,Plan.BANK_SURFACE]: continue
 			var p: Vector3 = w.removal.position_of(i)
 			if not a.contains(p): continue
 			if b.contains(p): result[i] = 0
 			else:
 				for j in [i-1,i+1,i-w.N,i+w.N]:
-					if w.packed[j]==1 and b.contains(w.removal.position_of(j)):
+					if w.packed[j] in [1,Plan.BANK_SURFACE] and b.contains(w.removal.position_of(j)):
 						result[i] = 0
 						result[j] = 0
 	return result
@@ -92,14 +92,14 @@ static func make(w, first: int, second: int) -> Dictionary:
 		for i in frontier:
 			for delta in offsets:
 				var j: int = i+delta
-				if distance.has(j) or w.packed[j]!=1: continue
+				if distance.has(j) or w.packed[j] not in [1,Plan.BANK_SURFACE]: continue
 				var p: Vector3 = w.removal.position_of(j)
 				if a.contains(p) or b.contains(p):
 					distance[j] = step
 					next.append(j)
 		frontier = next
 		if frontier.is_empty(): break
-	var axis := (outlet(a)+b.forward.rotated(Vector3.UP,b.turn*PI/4)).normalized()
+	var axis := (outlet(a)+b.forward.rotated(Vector3.UP,b.turn*b.sweep*0.5)).normalized()
 	var middle := (a.trail_point(0,1)+b.trail_point(0,0))*0.5
 	var span := minf(a.size.z,b.size.z)*0.31
 	var weights := {}
@@ -135,8 +135,8 @@ static func make(w, first: int, second: int) -> Dictionary:
 				if not w.packed[i+d]:
 					wall = minf(wall,rise*minf(1,2.5*w.STEP/width))
 					break
-			var join_a := smoothstep(0.44,0.68,u.y) if a.contains(p) else 0.0
-			var join_b := 1-smoothstep(0.32,0.56,v.y) if b.contains(p) else 0.0
+			var join_a := smoothstep(0.44,0.59,u.y) if a.contains(p) else 0.0
+			var join_b := 1-smoothstep(0.41,0.56,v.y) if b.contains(p) else 0.0
 			amount = maxf(join_a,join_b)
 			h = lerpf(h,w.original[i]+wall,amount)
 		if amount>0:

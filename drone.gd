@@ -3,6 +3,7 @@ extends CanvasLayer
 const Plan = preload("res://jump_plan.gd")
 const Course = preload("res://flow_line.gd")
 var joiner := preload("res://join_menu.gd").new()
+var bend := HSlider.new()
 var pace := OptionButton.new()
 var examples := OptionButton.new()
 var camera := Camera3D.new()
@@ -106,6 +107,13 @@ func setup(world):
 		slider.value_changed.connect(game.resize_preview)
 		stack.add_child(slider)
 		knobs.append(slider)
+	bend.min_value = 60
+	bend.max_value = 150
+	bend.value = 90
+	bend.focus_mode = Control.FOCUS_NONE
+	bend.scrollable = false
+	bend.value_changed.connect(game.resize_preview)
+	stack.add_child(bend)
 	var row := HBoxContainer.new()
 	for item in ["Free placement   [G]", "Position grid   0.25 m", "Position grid   0.5 m", "Position grid   1 m"]:
 		spacing.add_item(item)
@@ -173,6 +181,7 @@ func use_example(index: int):
 	for i in 4: knobs[i].set_value_no_signal(recipe[i+2])
 	knobs[4].set_value_no_signal(0)
 	knobs[5].set_value_no_signal(recipe[6])
+	bend.set_value_no_signal(90)
 	pace.select(Plan.Pace.TRAIL)
 	wood.set_pressed_no_signal(recipe[7])
 	game.merge_button.set_pressed_no_signal(false)
@@ -224,6 +233,7 @@ func toggle_more():
 
 func adjust(item: String):
 	if item=="Reset shape":
+		bend.set_value_no_signal(90)
 		pace.select(Plan.Pace.FAST)
 		for i in knobs.size(): knobs[i].set_value_no_signal(0 if i==4 else 100)
 	else:
@@ -266,9 +276,13 @@ func refresh(plan: Plan):
 	pace.visible = plan.kind in Plan.TRAIL_RUNS and not more.visible
 	knobs[3].tooltip_text = "Going long? Add length to soften the takeoff and stretch the landing." if plan.kind in Plan.TRAIL_RUNS else ""
 	knobs[5].visible = plan.kind not in [3,4,5,Plan.HOLE,Plan.TRAIL]
-	captions[5].visible = knobs[5].visible
+	bend.visible = plan.turn!=0
+	captions[5].visible = knobs[5].visible or bend.visible
 	for i in knobs.size():
 		captions[i].text = "%s     %d%%" % [labels[i],knobs[i].value]
+	if bend.visible:
+		captions[3].text = "Radius    %.1f m" % plan.bend_radius
+		captions[5].text = "Turn angle    %d°" % bend.value
 	game.merge_button.text = "Join bank   [M]" if plan.extend_from>=0 else "Merge surfaces   [M]"
 	game.merge_button.visible = (plan.overlaps or plan.extend_from>=0) and plan.kind!=Plan.HOLE
 	wood.visible = game.level()>0 and plan.kind!=Plan.HOLE

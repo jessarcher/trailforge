@@ -71,6 +71,7 @@ func preview(recipe: Array):
 	w.drone.spacing.select(0)
 	w.begin_design(Vector3(recipe[1],0,recipe[2]))
 	for i in 6: w.drone.knobs[i].set_value_no_signal(recipe[4+i])
+	w.drone.bend.set_value_no_signal(recipe[12] if recipe.size()>12 else 90)
 	w.drone.pace.select(int(recipe[10]))
 	w.drone.wood.set_pressed_no_signal(bool(recipe[11]))
 	w.preview(int(recipe[0]),recipe[3])

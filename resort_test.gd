@@ -71,7 +71,7 @@ func run():
 	g.park.visuals.gate(g,Vector3.ZERO,Vector3(-1,0,-1),"WORLD CHAMPS",true)
 	check(sign_fits(g.park.visuals.gates[0],6.1,0.2,"WORLD CHAMPS"),"Finish sign")
 	g.park.visuals.clear()
-	for i in 530: r.tick(1.0/60)
+	for i in 1450: r.tick(1.0/60)
 	print(r.d.reviews)
 	check(r.stat("reviews")>0 and r.stat("tickets")>0 and c.park.credits>0 and cam==root.get_camera_3d(),"Pass, ride, review and camera")
 	r.toggle_open()
@@ -83,7 +83,7 @@ func run():
 	check(g.park.route.builds.is_empty(),"Independent plot")
 	g.park.resize_area(125)
 	r.choose(0)
-	check(g.park.route.builds.size()==3 and g.park.route.area.size.x==18,"Return to main")
+	check(g.park.route.builds.size()==3 and g.park.route.area.size.x==34,"Return to main")
 	r.d.quest = 19
 	r.quest()
 	r.tick(0.5)
@@ -266,6 +266,14 @@ func check_joins(g):
 	var j = g.drone.joiner
 	var c = g.career
 	for kind in [3,4]:
+		press(g,KEY_B)
+		g.drone.select_design(kind)
+		var radius: float = g.plan.bend_radius
+		g.drone.bend.value = 135
+		var sample_at: Vector3 = g.plan.trail_point(0.45,0.85)
+		check(g.drone.bend.visible and is_equal_approx(g.plan.sweep,deg_to_rad(135)) and is_equal_approx(g.plan.bend_radius,radius) and g.plan.trail_coords(sample_at-g.plan.center).is_equal_approx(Vector2(0.45,0.85)),"Berm angle changes independently of radius")
+		g.drone.bend.value = 90
+		g.clear_design()
 		build_at(g,kind,Vector3.ZERO,0.37)
 		var a = g.removal.shape(g.removal.feature(c.serial))
 		var original = g.heights.duplicate()

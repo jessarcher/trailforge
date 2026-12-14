@@ -29,7 +29,7 @@ func update_station(pos: Vector3):
 	while sector+1<sections.size() and station>=sections[sector+1][0]: sector+=1
 
 func on_route(id: int, tiles: int) -> bool:
-	var center := Vector3((id%tiles+0.5)*8-96,0,(floori(float(id)/tiles)+0.5)*8-96)
+	var center := Vector3((id%tiles+0.5-tiles*0.5)*8,0,(floori(float(id)/tiles)+0.5-tiles*0.5)*8)
 	return absf(locate(center).y)<11
 
 const INK := Color("14282d")

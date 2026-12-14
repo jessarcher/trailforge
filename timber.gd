@@ -69,12 +69,17 @@ func plant(removed: Dictionary):
 	target = -1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7221+game.map_id
-	var spawn: Vector3 = game.spawn_point()
+	# Preserve the seeded positions and felled-tree IDs from smaller maps.
+	var spawn := Vector3(0,0,86 if game.map_id==2 or game.map_id>=5 else 9)
+	if game.course: spawn = game.spawn_point()
 	var count: int = game.Valley.BIOMES[game.map_id-5][1] if game.map_id>=5 else [72,215,325,470,370][game.map_id]
-	for i in count:
+	var extra := 0 if game.course else roundi(count*0.72)
+	for i in count+extra:
 		var pos := Vector3.ZERO
 		for attempt in 50:
-			pos = Vector3(rng.randf_range(-92,92),0,rng.randf_range(-92,92))
+			var border: float = 92 if i<count else game.FULL_EXTENT-4
+			pos = Vector3(rng.randf_range(-border,border),0,rng.randf_range(-border,border))
+			if i>=count and maxf(absf(pos.x),absf(pos.z))<96: continue
 			if game.course and absf(game.course.locate(pos).y)<6.8: continue
 			if game.map_id==0 and maxf(absf(pos.x),absf(pos.z))<50: continue
 			if pos.distance_to(spawn)<8 or nearby(pos,3.8,true)>=0: continue
@@ -83,6 +88,7 @@ func plant(removed: Dictionary):
 		if not game.course and i==0: pos = spawn+Vector3(27 if game.map_id==0 else 2.2,0,-2.0)
 		if not game.course and i==1: pos = spawn+Vector3(-27 if game.map_id==0 else -4,0,-3)
 		if game.course and absf(game.course.locate(pos).y)<6.8: continue
+		if i==count: pos = game.spawn_point()+Vector3(4 if game.map_id==0 else 2.2,0,-2)
 		var tree := MeshInstance3D.new()
 		tree.mesh = game.woodland.variants[i%6]
 		tree.rotation.y = rng.randf_range(0,TAU)
@@ -96,6 +102,21 @@ func plant(removed: Dictionary):
 		var cell := bin_at(pos)
 		if not bins.has(cell): bins[cell] = []
 		bins[cell].append(trunks.size()-1)
+	# Move obstructions only after the seeded run. Moving them during
+	# generation would change all later tree IDs in existing saves.
+	if not game.course:
+		bins.clear()
+		var start: Vector3 = game.spawn_point()
+		for i in trunks.size():
+			var pos: Vector3 = trunks[i].position
+			pos.y = 0
+			if i!=count and pos.distance_to(start)<5: pos.x += 9
+			if game.map_id==0 and absf(pos.x)<3: pos.x = 24+absf(pos.x)
+			pos.y = game.elevation(pos)-0.12
+			trunks[i].position = pos
+			var key := bin_at(pos)
+			if not bins.has(key): bins[key] = []
+			bins[key].append(i)
 	felled = removed
 	for i in felled: trunks[i].hide()
 

@@ -53,6 +53,7 @@ var factor: float
 # Fit changes the frame and cockpit, never the preset's rim diameter.
 const HEIGHTS := [163,174,185]
 const MINI_HEIGHTS := [88,95,102]
+var river := false
 var rider_id := 0
 var fit := 1
 var stature := 1.0

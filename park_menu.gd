@@ -7,7 +7,7 @@ const INK := Color("102c25")
 const Season = preload("res://season.gd")
 var selected_chapter := 0
 const Equipment = preload("res://equipment.gd")
-const TABS := ["Season","Trail area","Guest riders","Contracts","Shop","How to play"]
+const TABS := ["Season","Trail area","River’s tests","Contracts","Shop","How to play"]
 var guide_step := 0
 var park
 var menu
@@ -134,14 +134,14 @@ func how_to_play():
 			["Fill and finish","Hold %s to dig beside the trail. Use %s inside the outline. Repeat until green, then hold %s inside to pack. %s cancels." % [keys.label("Dig"),keys.label("Deposit"),keys.label("Design"),keys.label("Cancel plan")]],
 			["Join a turn","In the build menu press J and click a finished dirt berm. T lines up another one. Or click a second touching build and press Enter to merge."],
 			["Remove a build","Press 1 for the shovel, aim at a finished build and press %s. Hold %s to dig and level. Press %s to cancel or %s to undo." % [keys.label("Cancel plan"),keys.label("Dig"),keys.label("Cancel plan"),keys.label("Undo")]],
-			["Mix it up","Use %d builds and %d different designs. Try roller, Compact kicker, roller. Space them 7 m apart at 75%% scale and 65%% height." % [Season.FEATURES[chapter],Season.STYLES[chapter]]] ],
+			["Mix it up","Use %d builds and %d different designs. Mix rollers with a Compact kicker. Space them 7 m apart at 75%% scale and 65%% height." % [Season.FEATURES[chapter],Season.STYLES[chapter]]] ],
 		[
-			["Send a rider","Open Season and start your guest test. Watch the rider follow the gates. They must catch air, land safely and reach the finish."],
+			["Send a rider","Open Season and start River’s test. Watch River follow the gates. They must catch air, land safely and reach the finish."],
 			["No air","Place a Compact kicker on the green line after a straight run-in. Leave flat ground before the finish so the rider can land."],
-			["Crash or missed gate","Check Guest riders for the distance. Lower the lip or clear a tree. Keep each build close to the green line to avoid sharp turns."],
-			["Check again","Open Season and send the guest again after editing. Trail area marks counted builds in gold. Grey dots need moving or more space."] ],
+			["Crash or missed gate","Check River’s tests for the distance. Lower the lip or clear a tree. Keep each build close to the green line to avoid sharp turns."],
+			["Check again","Open Season and send River again after editing. Trail area marks counted builds in gold. Grey dots need moving or more space."] ],
 		[
-			["Earn contracts","Check Contracts for this map. Try a timed lap, ride without braking or invite another guest. Each contract pays once per map."],
+			["Earn contracts","Check Contracts for this map. Try a timed lap, ride without braking or test at another pace. Each contract pays once per map."],
 			["Host the event","When every Season box is ticked, choose Host. A practice lap can earn contracts. Only the hosted event unlocks the next chapter."],
 			["Ride the gates","%s pedals, %s and %s steer, %s brakes. Release %s to hop. Ride through every gate and finish on the ground." % [keys.label("Forward"),keys.label("Left"),keys.label("Right"),keys.label("Alt crouch"),keys.label("Jump")]],
 			["Your event",Season.NAME[chapter]+"    /    "+Season.RULE[chapter].replace("Jump",keys.label("Jump"))+" Use Trail area to end a run."] ],
@@ -218,15 +218,15 @@ func season():
 	var hint: String = Season.TIP[chapter]
 	if task[0]==Season.Task.HOST:
 		hint = Season.RULE[chapter].replace("Jump",menu.controls.label("Jump"))
-		if chapter==3: hint = "Beat %.2f s to qualify. Zoe’s time is %.2f s." % [Season.deadline(park.route),park.route.pro]
+		if chapter==3: hint = "Beat %.2f s to qualify. River’s pro time is %.2f s." % [Season.deadline(park.route),park.route.pro]
 	elif task[0]==Season.Task.BUILD:
 		hint = "Press %s on foot. Build inside gold. Try rollers and a Compact kicker. You can resize the outline in Trail area." % menu.controls.label("Drone")
 	elif task[0]==Season.Task.VARIETY:
 		hint = "Choose a different design. Resizing a build won’t add variety. Resize the gold outline in Trail area."
 	elif task[0]==Season.Task.GUEST:
-		hint = park.route.get("review"+str(Season.RIDER[chapter]),"Watch the guest ride your line. They need to land a jump before the finish. Edit the trail and retest if they miss.")
+		hint = park.route.get("review"+str(Season.RIDER[chapter]),"Watch River ride your line. They need to land a jump before the finish. Edit the trail and retest if they miss.")
 	elif task[0]==Season.Task.CONTRACT:
-		hint = "Check Contracts. A timed lap, a brakeless run or a second guest can help."
+		hint = "Check Contracts. A timed lap, a brakeless run or a second pace can help."
 	elif task[0]==Season.Task.TRAVEL:
 		hint = "Travel to the new park. Your previous trails and tools are saved."
 	paragraph(details,hint,PALE,15)
@@ -238,7 +238,7 @@ func season():
 			action(buttons,"Get off and build" if menu.bike_active else "Start building",back_to_building,true)
 			action(buttons,"Resize area",page.bind(1))
 		Season.Task.GUEST:
-			action(buttons,"Test with "+["Mia","Kai","Zoe"][Season.RIDER[chapter]],start.bind(park.Mode.GUEST,Season.RIDER[chapter]),true)
+			action(buttons,"Test with River",start.bind(park.Mode.GUEST,Season.RIDER[chapter]),true)
 			action(buttons,"Improve trail",back_to_building)
 		Season.Task.CONTRACT:
 			action(buttons,"View contracts",page.bind(3),true)
@@ -362,8 +362,16 @@ func lift():
 	resume()
 
 func visitors():
-	line(body,"Open the trail to a guest",22)
-	line(body,"Each rider needs to get air, land and finish. Edit the trail and send them again.",16,PALE)
+	var banner := row(body)
+	var river := TextureRect.new()
+	river.texture = preload("res://racing/river.svg")
+	river.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	river.custom_minimum_size = Vector2(78,78)
+	banner.add_child(river)
+	var info := VBoxContainer.new()
+	banner.add_child(info)
+	line(info,"Test your trail with River",22)
+	line(info,"Choose a pace. River needs to get air, land and finish.",16,PALE)
 	for i in park.GUESTS.size():
 		var slot := row(body)
 		var key := "review"+str(i)
@@ -376,14 +384,14 @@ func visitors():
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(530,46)
 		var watch := action(slot,"Watch ride",start.bind(park.Mode.GUEST,i))
-		watch.disabled = park.active or park.route.is_empty()
+		watch.disabled = park.active or park.guest_requirement()!=""
 		watch.custom_minimum_size.x = 150
 		watch.size_flags_horizontal = SIZE_SHRINK_END
-	if park.route.is_empty(): footer.text = "Build inside the gold area first."
+	if park.guest_requirement()!="": footer.text = park.guest_requirement()
 	elif park.active: footer.text = "Finish or end your current run first."
 
 func objective(i: int) -> String:
-	if i==7: return "Pass a guest test on a trail at least %d m long" % park.long_run
+	if i==7: return "Pass a test with River on a trail at least %d m long" % park.long_run
 	return park.JOBS[i][1]
 
 func contracts():

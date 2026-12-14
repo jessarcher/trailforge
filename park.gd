@@ -6,22 +6,22 @@ var headliner := -1
 var bells := 0
 var result_card := {}
 var chime := AudioStreamPlayer.new()
-const GUESTS := ["Mia   /   Learner","Kai   /   Local","Zoe   /   Pro"]
+const GUESTS := ["River   /   Learner","River   /   Local","River   /   Pro"]
 const PACES := [7.5,11.5,16.5]
-const LENGTHS := [60,85,110]
+const LENGTHS := [145,175,190]
 const JOBS := [
 	["Ribbon cutting","A guest lands a jump and finishes",120],
 	["First tracks","Finish a timed lap through every gate",100],
-	["First flight","Mia lands a jump and finishes",150],
+	["First flight","River at learner pace lands a jump and finishes",150],
 	["Let it roll","Finish a lap without touching the brakes",130],
-	["Local favourite","Kai lands a jump and finishes",140],
+	["Local favourite","River at local pace lands a jump and finishes",140],
 	["Wheels up","Land a jump with at least 0.45 s in the air",150],
 	["Chase yourself","Beat your best lap by 0.15 s",160],
 	["Trail crew","A guest passes a long trail",200],
 	["Double trouble","Land two jumps of 0.35 s or longer in a lap",210],
-	["Pro inspection","Zoe lands a jump on a long route and finishes",240],
+	["Pro inspection","River at pro pace lands a jump on a long route and finishes",240],
 	["Full circle","Land a 360° or bigger spin in a lap",300],
-	["Park Cup","Beat Zoe on a long route after 7 contracts",500]]
+	["Park Cup","Beat River on a long route after 7 contracts",500]]
 const Equipment = preload("res://equipment.gd")
 const Ride = preload("res://ride.gd")
 var world
@@ -205,6 +205,15 @@ func ready_for(chapter: int) -> bool:
 	if not allowed or chapter<0 or chapter>=Season.NAME.size() or chapter>world.career.stage: return false
 	return Season.task(self,chapter)[0]==Season.Task.HOST
 
+func guest_requirement() -> String:
+	var chapter: int = world.Valley.area_index(world.map_id,world.career.stage)
+	var total: int = Season.FEATURES[chapter] if world.map_id<3 else Season.FEATURES[0]
+	var variety: int = Season.STYLES[chapter]
+	var count_now: int = route.get("builds",[]).size()
+	var styles: int = route.get("styles",0)
+	if count_now>=total and styles>=variety: return ""
+	return "Before River tests this trail, finish %d builds in gold using %d designs. You have %d builds and %d designs." % [total,variety,count_now,styles]
+
 func begin(which: int, visitor := 0, chapter := -1) -> bool:
 	if chapter!=-1 and (which!=Mode.RACE or not ready_for(chapter)): return false
 	if not allowed or active or route.is_empty(): return false
@@ -216,10 +225,15 @@ func begin(which: int, visitor := 0, chapter := -1) -> bool:
 		message = "Chop the tree at the start gate with the axe."
 		return false
 	if which==Mode.GUEST:
+		var need := guest_requirement()
+		if need!="":
+			message = need
+			return false
 		profile = visitor
 		guest = Ride.new()
 		add_child(guest)
-		guest.mount(world,[1,0,2][profile],[Color.ORANGE,Color.WHITE,Color.BLACK,Color.GOLD,Color.CORAL],1 if profile!=1 else 0)
+		guest.model.river = true
+		guest.mount(world,[1,0,2][profile],[Color.ORANGE,Color.WHITE,Color.BLACK,Color.GOLD,Color.CORAL],0)
 		guest.position = at
 		guest.yaw = yaw
 		guest.reset_motion(world)

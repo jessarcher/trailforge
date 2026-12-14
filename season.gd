@@ -6,37 +6,37 @@ const MAP := [0,0,1,2]
 const VENUE := ["Alpine Clearing","Alpine Clearing","Gumtree Ridge","Gravity Run"]
 const NAME := ["Opening Day","After School Jam","Bell Run","Last Chair"]
 const RIDER := [0,1,1,2]
-const FEATURES := [3,5,3,3]
-const STYLES := [2,3,2,2]
+const FEATURES := [15,20,22,25]
+const STYLES := [2,3,3,3]
 const STAMPS := [0,5,5,6]
 const BONUS := [150,300,500,800]
-const HOST := ["MIA   /   First rider","KAI   /   Trail crew","KAI   /   Race marshal","ZOE   /   Cup champion"]
+const HOST := ["RIVER   /   Trail tester","KAI   /   Trail crew","KAI   /   Race marshal","ZOE   /   Cup champion"]
 const STORY := [
-	"The lift is up for sale. We’ve got one summer to prove this hill needs a bike park. I’ve never jumped a bike before. Build me a line where I can get both wheels off the dirt and land safely.",
-	"Mia’s mates are queueing past the car park. I promised them a jump show after school. Small problem. I promised them YOU would be in it.",
+	"The lift is up for sale. We’ve got one summer to prove this hill needs a bike park. I’ll ride the first test at learner pace. Build me a line where I can get both wheels off the dirt and land safely.",
+	"River’s mates are queueing past the car park. I promised them a jump show after school. Small problem. I promised them YOU would be in it.",
 	"The old lift motor is toast. The firies have lent us their cowbells for a fundraiser through the gums. Hit the middle of the gates to make them ring.",
 	"We’re one race away from buying the lift for the club. I set the pace. You get the last chair up the mountain. Bring the whole valley home."
 ]
 const ENDING := [
-	"Mia rode the whole thing twice. Her mates bought every opening-day pass. The landowner handed over the keys to the rest of the clearing.",
+	"River rode the whole thing twice. Their mates bought every opening-day pass. The landowner handed over the keys to the rest of the clearing.",
 	"Kai just sent the clip to the local paper. The trail crew at Gumtree Ridge saw it and invited us to put on a fundraiser.",
 	"The bell money paid for a new motor. Zoe heard the racket from the next valley. She wants a showdown on Gravity Run.",
-	"The club owns the lift! Mia is teaching the beginners, Kai runs the trail crew and Zoe wants a rematch. The first chair next summer has your name on it."
+	"The club owns the lift! River is teaching the beginners, Kai runs the trail crew and Zoe wants a rematch. The first chair next summer has your name on it."
 ]
 const RULE := [
 	"Follow every gate and cross the finish on your wheels.",
 	"Land at least 0.35 s of air in one jump. Hold and release Jump to hop.",
 	"Pass through the gold centre of at least half the gates. Finish counts too.",
-	"Finish within 125% of Zoe’s time plus one second. Beat her for gold."
+	"Finish within 125% of River’s pro time plus one second. Beat the clock for gold."
 ]
 const GOLD := [
 	"Finish without touching the brakes.",
 	"Land two jumps of 0.35 s or more, or land a 360° and meet the airtime goal.",
 	"Ring every bell, including the finish.",
-	"Beat Zoe’s time."
+	"Beat River’s pro time."
 ]
 const TIP := [
-	"Try a roller, a Compact kicker and another roller. Leave a clear run into the jump and room to land.",
+	"Build a line of rollers with a Compact kicker. Leave a clear run into the jump and room to land.",
 	"Try a roller at speed or release a loaded hop.",
 	"Pick a clear line down the ridge. Aim between the two gold flags at each gate.",
 	"Start near the top. Leave room to brake and put the finish on a clear slope."
@@ -52,7 +52,7 @@ static func requirements(park, chapter: int) -> Array:
 	var map: int = MAP[chapter]
 	var route: Dictionary = c.park.routes.get(map,{})
 	var guest_ok: bool = route.get("air"+str(RIDER[chapter]),0.0)>0
-	var rider: String = ["Mia","Kai","Zoe"][RIDER[chapter]]
+	var rider := "River"
 	var goals := [
 		[Task.BUILD,"Finish builds inside the gold outline",route.get("builds",[]).size(),FEATURES[chapter]],
 		[Task.VARIETY,"Use different designs in the area",route.get("styles",0),STYLES[chapter]],
