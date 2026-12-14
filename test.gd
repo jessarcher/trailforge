@@ -578,8 +578,22 @@ func check_drone(game) -> bool:
 	if not game.anchor.is_equal_approx(Vector3(1.25,0,2.75)): return false
 	key(game,KEY_RIGHT)
 	if not is_equal_approx(game.anchor.x,1.5): return false
+	# Q/E always rotate freely, even with a position grid selected.
+	var before_turn: float = game.heading
 	key(game,KEY_Q)
-	if not is_equal_approx(game.heading,PI/12): return false
+	if not is_equal_approx(game.heading,before_turn+deg_to_rad(0.5)): return false
+	game.drone.rotate_by(2.375)
+	var release := InputEventKey.new()
+	release.keycode = KEY_Q
+	game._input(release)
+	var turned: float = game.heading
+	if not is_equal_approx(turned,before_turn+deg_to_rad(2.875)) or game.plan.cells.is_empty(): return false
+	if game.drone.turn_key!=KEY_NONE: return false
+	key(game,KEY_E)
+	release.keycode = KEY_E
+	game._input(release)
+	turned -= deg_to_rad(0.5)
+	if not is_equal_approx(game.heading,turned): return false
 	key(game,KEY_9)
 	key(game,KEY_ESCAPE)
 	if game.drone.more.visible or not game.choosing: return false
@@ -615,6 +629,9 @@ func check_drone(game) -> bool:
 	if game.anchor==start or not game.anchor.is_equal_approx(game.anchor.snapped(Vector3.ONE*0.25)): return false
 	click.pressed = false
 	game._input(click)
+	if not is_equal_approx(game.heading,turned) or not game.plan.forward.is_equal_approx(Vector3.FORWARD.rotated(Vector3.UP,turned)): return false
+	game.drone.adjust("↶ Left")
+	if not is_equal_approx(game.heading,PI/12): return false
 	key(game,KEY_ESCAPE)
 	if not game.eye.current or not game.shovel.visible or game.drone.visible or game.worker.details.visible: return false
 	key(game,KEY_B)
@@ -1043,7 +1060,13 @@ func check_career(game) -> bool:
 	key(game,KEY_8)
 	key(game,KEY_9)
 	if game.drone.more.visible or game.plan.kind!=0 or game.drone.wood.visible or game.drone.examples.visible: return false
-	if not game.drone.choices[5].disabled or game.drone.choices[4].disabled: return false
+	for i in 8:
+		if game.drone.choices[i].disabled!=(i>=6): return false
+	key(game,KEY_6)
+	key(game,KEY_7)
+	if game.plan.kind!=5 or game.drone.place.disabled: return false
+	key(game,KEY_ENTER)
+	if game.choosing or game.plan.kind!=5 or game.plan.cells.is_empty(): return false
 	game.clear_design()
 	game.switch_map(1)
 	key(game,KEY_2)

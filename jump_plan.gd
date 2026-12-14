@@ -52,7 +52,7 @@ var bias := 0.0
 var recipe := []
 var lip := 1.0
 
-func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST):
+func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1.0, blend_join := false, dimensions := Vector3.ONE, skew := 0.0, steepness := 1.0, pace := Pace.FAST, outline_only := false):
 	lip = clampf(steepness,0.6,2.2)
 	recipe = [choice,point.x,point.z,wrapf(heading,-PI,PI),roundi(factor*100),roundi(dimensions.x*100),
 		roundi(dimensions.y*100),roundi(dimensions.z*100),roundi(skew*100),roundi(lip*100),pace,0]
@@ -82,6 +82,9 @@ func _init(world, point: Vector3, heading: float, choice: int, factor: float = 1
 	side = forward.cross(Vector3.UP)
 	if grade_run:
 		ends = Vector2(world.elevation(trail_point(0,0),world.original),world.elevation(trail_point(0,1),world.original))
+	# During continuous rotation the wire and ghost only need the analytic
+	# profile. Recalculate the exact soil and overlap on release or placement.
+	if outline_only: return
 	area = world.STEP*world.STEP
 	var span := side.abs()*size.x+forward.abs()*size.z if turn==0 else Vector3.ONE*(size.x+size.z)
 	var ex := ceili(span.x*0.5/world.STEP)

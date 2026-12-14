@@ -163,7 +163,7 @@ func decorate(world):
 			beam(top-up*1.28,top-up*0.6,0.26,WHITE)
 		beam(p-side*3.7,p+side*3.7,1.03,INK,0.29)
 		beam(p-side*3.7+up*0.52,p+side*3.7+up*0.52,0.13,GOLD,0.3)
-		caption(p-forward*0.16,forward,gate[1])
+		caption(p-forward*0.16,-forward,gate[1])
 	# Each bend has a continuous outside rail and yellow direction boards.
 	for bend in 3:
 		var outside := -1.0 if bend!=1 else 1.0

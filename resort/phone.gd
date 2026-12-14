@@ -322,7 +322,7 @@ func trails():
 	price.max_value = 65
 	price.prefix = "$"
 	price.value = t.price
-	price.value_changed.connect(func(v): t.price = int(v); club.c.dirty = true)
+	price.value_changed.connect(set_price)
 	line.add_child(price)
 	var cards := row(body)
 	card(cards,"RATING","%.1f / 5" % t.stars)
@@ -349,6 +349,11 @@ func rename(edit: LineEdit):
 	t.name = text
 	club.gain("named")
 	club.refresh = true
+
+func set_price(value: float):
+	t.price = int(value)
+	club.refresh = true
+	club.c.dirty = true
 
 func set_grade(i: int):
 	t.grade = i

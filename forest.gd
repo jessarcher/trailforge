@@ -306,7 +306,9 @@ func rebuild(changes = null):
 		for tz in range(maxi(0,(z-2)>>TILE_BITS),mini(TILES-1,(z+1)>>TILE_BITS)+1):
 			for tx in range(maxi(0,(x-2)>>TILE_BITS),mini(TILES-1,(x+1)>>TILE_BITS)+1):
 				dirty[tz*TILES+tx] = true
-	if park.world and not course: park.terrain_edited(dirty)
+	if park.world and not course:
+		park.terrain_edited(dirty)
+		resort.village.ground_signs()
 	for id in dirty:
 		detailed[id] = true
 		chunks[id].mesh = tile_mesh(id,true)
@@ -785,15 +787,18 @@ func resize_preview(_value):
 	if choosing and plan:
 		preview(plan.kind,heading)
 
-func preview(choice: int, angle: float):
+func preview(choice: int, angle: float, rotating := false):
 	if choice<0 or choice>=career.DESIGN_COUNT[level()]: return
 	heading = angle
 	drone.snap_anchor()
-	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected)
+	plan = JumpPlan.new(self,anchor,heading,choice,size_slider.value/100.0,merge_button.button_pressed,drone.dimensions(),drone.knobs[4].value/100.0,drone.knobs[5].value/100.0,drone.pace.selected,rotating)
 	blocked = timber.obstructs(plan)
-	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	plan.draw(self,wire,true)
 	ink_guide.albedo_color = Color("72edff" if plan.valid and not blocked else "ff745e")
+	if rotating:
+		drone.turn_preview(plan)
+		return
+	if not plan.overlaps or choice==JumpPlan.HOLE: merge_button.set_pressed_no_signal(false)
 	show_guide()
 
 func show_guide():
@@ -841,7 +846,9 @@ func clear_design():
 	guide.hide()
 
 func place_design():
-	if not choosing or not plan.valid or blocked or plan.touches_wood: return
+	if not choosing: return
+	drone.finish_turn()
+	if not plan.valid or blocked or plan.touches_wood: return
 	if plan.kind>=career.DESIGN_COUNT[level()]: return
 	if level()>0 and drone.wood.button_pressed and plan.kind!=JumpPlan.HOLE:
 		build_timber()
@@ -857,7 +864,9 @@ func place_design():
 	show_guide()
 
 func menu_input(event):
-	var delta := 0
+	if event is InputEventKey and not event.pressed and event.keycode==drone.turn_key:
+		drone.finish_turn()
+		return
 	if event is InputEventKey and event.pressed and (not event.echo or event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]):
 		if event.keycode==KEY_9:
 			drone.toggle_more()
@@ -892,14 +901,12 @@ func menu_input(event):
 				if merge_button.visible: merge_button.button_pressed = not merge_button.button_pressed
 				return
 			KEY_Q, KEY_E:
-				heading += deg_to_rad(15 if event.keycode==KEY_Q else -15)
+				drone.start_turn(event.keycode)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
-				delta = event.keycode-KEY_1-plan.kind
+				if event.keycode-KEY_1!=plan.kind: preview(event.keycode-KEY_1,heading)
 			KEY_ENTER, KEY_KP_ENTER:
 				place_design()
 				return
-	if delta==0 and not (event is InputEventKey and event.pressed and event.keycode in [KEY_Q,KEY_E]): return
-	preview(posmod(plan.kind+delta,JumpPlan.NAMES.size()),heading)
 
 func remember(cells: PackedInt32Array):
 	var y := PackedFloat32Array()

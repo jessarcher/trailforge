@@ -1,5 +1,6 @@
 extends Node3D
 
+const SignText = preload("res://sign_text.gd")
 const Season = preload("res://season.gd")
 const Bike = preload("res://bike_model.gd")
 const MINT := Color("58efc1")
@@ -64,15 +65,17 @@ func gate(world, at: Vector3, direction: Vector3, caption: String, finish: bool,
 	if finish:
 		post(arch,Vector3(0,4.25,0),Vector3(6.6,0.85,0.2),INK)
 		post(arch,Vector3(0,4.69,0),Vector3(6.6,0.09,0.23),GOLD)
-	var label := Label3D.new()
-	label.text = caption
-	label.font_size = 46
-	label.outline_size = 9
-	label.modulate = colour
-	label.pixel_size = 0.012
-	label.position = Vector3(0,4.25 if finish else 3.2,0.13)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	arch.add_child(label)
+		SignText.line_on_board(arch,Vector3.UP*4.25,0.2,6.1,caption,colour,0.56)
+	else:
+		var label := Label3D.new()
+		label.text = caption
+		label.font_size = 46
+		label.outline_size = 9
+		label.modulate = colour
+		label.pixel_size = 0.012
+		label.position = Vector3(0,3.2,0.13)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		arch.add_child(label)
 	arch.hide()
 
 func mark(index: int):

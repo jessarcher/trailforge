@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Equipment = preload("res://equipment.gd")
-const DESIGN_COUNT := [5,8,25,25,25]
+const DESIGN_COUNT := [6,8,25,25,25]
 const MAP_STAGE := [0,2,3]
 const Valley = preload("res://resort/valley.gd")
 var club := Valley.defaults()

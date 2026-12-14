@@ -9,6 +9,17 @@ func check(ok, label: String):
 	print(label, "  ",ok)
 	if not ok: passed = false
 
+func sign_fits(board: Node3D, width: float, depth: float, text: String) -> bool:
+	var sides := 0
+	for face in board.get_children():
+		if not face is Label3D or face.text!=text: continue
+		if face.billboard!=BaseMaterial3D.BILLBOARD_DISABLED or face.double_sided: return false
+		if face.basis.z.z*face.position.z<=depth*0.5: return false
+		var bounds: Vector2 = face.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,face.font_size)
+		if bounds.x*face.pixel_size>width: return false
+		sides |= 1 if face.position.z>0 else 2
+	return sides==3
+
 func run():
 	var g = load("res://forest.tscn").instantiate()
 	g.career.path = ""
@@ -42,6 +53,18 @@ func run():
 	g.clear_design()
 	var cam = root.get_camera_3d()
 	r.toggle_open()
+	r.trail.name = "W".repeat(19)
+	r.tick(0.01)
+	r.phone.set_price(21)
+	r.tick(0.01)
+	var board = r.village.trail_signs[0]
+	check(sign_fits(board,2.26,0.13,r.trail.name) and sign_fits(board,2.26,0.13,"Blue  •  $21"),"Both sides, longest name and updated pass price")
+	var y: float = board.position.y
+	g.stroke(board.position,-1)
+	check(board.position.y<y and is_equal_approx(board.position.y,g.elevation(board.position)),"Post follows dug ground")
+	g.park.visuals.gate(g,Vector3.ZERO,Vector3(-1,0,-1),"WORLD CHAMPS",true)
+	check(sign_fits(g.park.visuals.gates[0],6.1,0.2,"WORLD CHAMPS"),"Finish sign")
+	g.park.visuals.clear()
 	for i in 530: r.tick(1.0/60)
 	print(r.d.reviews)
 	check(r.stat("reviews")>0 and r.stat("tickets")>0 and c.park.credits>0 and cam==root.get_camera_3d(),"Pass, ride, review and camera")

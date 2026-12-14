@@ -1,5 +1,7 @@
 extends Node3D
 
+const SignText = preload("res://sign_text.gd")
+var trail_signs: Array[Node3D] = []
 var club
 var seats := []
 var phase := 0.0
@@ -52,10 +54,15 @@ func lodge(at: Vector3,i: int):
 		box(at+Vector3(0,1,z*1.77),Vector3(4.1,0.13,0.38),"d69e64")
 	label(at+Vector3.UP*4.05,club.V.SHOPS[i][0].to_upper(),Color("ffdea2"))
 
+func ground_signs():
+	for signpost in trail_signs:
+		signpost.position.y = club.world.elevation(signpost.position)
+
 func rebuild():
 	if travelling>=0: return
 	for child in get_children(): child.queue_free()
 	seats.clear()
+	trail_signs.clear()
 	var map: int = club.map
 	var limit: float = club.world.EXTENT
 	if map==12:
@@ -70,11 +77,17 @@ func rebuild():
 		if route.is_empty() or (i>0 and club.c.stage==0): continue
 		var t: Dictionary = club.line_info(key)
 		var a: Vector3 = route.points[0]
-		var sign_at := ground(a.x+3,a.z-1)
-		box(sign_at+Vector3.UP*1.1,Vector3(0.13,2.4,0.13),"824d2b")
-		box(sign_at+Vector3.UP*1.87,Vector3(2.5,0.8,0.13),"163e39")
-		box(sign_at+Vector3.UP*2.28,Vector3(2.6,0.1,0.21),"e7b162")
-		label(sign_at+Vector3(0,1.87,0.11),t.name+"\n"+club.V.GRADES[t.grade]+("  •  $%d" % t.price if t.open else "  •  Closed"),club.V.COLOURS[t.grade],0.007)
+		var signpost := Node3D.new()
+		signpost.position = ground(a.x+3,a.z-1)
+		add_child(signpost)
+		trail_signs.append(signpost)
+		# End the stake inside the board so the surfaces never coincide.
+		box(Vector3.UP*0.70,Vector3(0.13,1.60,0.11),"824d2b",signpost)
+		box(Vector3.UP*1.87,Vector3(2.5,0.8,0.13),"163e39",signpost)
+		box(Vector3.UP*2.28,Vector3(2.6,0.1,0.21),"e7b162",signpost)
+		var details: String = club.V.GRADES[t.grade]+("  •  $%d" % t.price if t.open else "  •  Closed")
+		SignText.line_on_board(signpost,Vector3.UP*2.02,0.13,2.26,t.name,Color("fff6df"),0.30)
+		SignText.line_on_board(signpost,Vector3.UP*1.69,0.13,2.26,details,club.V.COLOURS[t.grade],0.22)
 	var z: float = club.world.park.route.area.end.y
 	for i in club.d.sites.get(map,[]):
 		var at := ground(-limit+6+(i%4)*6.5, minf(z+6,limit-4)-floori(i/4.0)*6)

@@ -18,6 +18,8 @@ var return_pointer := Vector2.ZERO
 var azimuth := 0.0
 var tilt := 0.82
 var dragging := 0
+var turn_key := KEY_NONE
+var turn_time := 0.0
 var start := Vector3.ZERO
 var game
 var spacing := OptionButton.new()
@@ -104,7 +106,7 @@ func setup(world):
 		stack.add_child(slider)
 		knobs.append(slider)
 	var row := HBoxContainer.new()
-	for item in ["Free placement   [G]", "Grid   0.25 m   /   15°", "Grid   0.5 m   /   15°", "Grid   1 m   /   15°"]:
+	for item in ["Free placement   [G]", "Position grid   0.25 m", "Position grid   0.5 m", "Position grid   1 m"]:
 		spacing.add_item(item)
 	spacing.focus_mode = Control.FOCUS_NONE
 	spacing.custom_minimum_size.y = 32
@@ -214,6 +216,7 @@ func select_design(index: int):
 
 func toggle_more():
 	if game.level()<2: return
+	finish_turn()
 	release_pointer()
 	more.visible = not more.visible
 
@@ -222,7 +225,13 @@ func adjust(item: String):
 		pace.select(Plan.Pace.FAST)
 		for i in knobs.size(): knobs[i].set_value_no_signal(0 if i==4 else 100)
 	else:
-		game.heading += deg_to_rad((15 if step_size()>0 else 5)*(1 if item.begins_with("↶") else -1))
+		var direction := 1 if item.begins_with("↶") else -1
+		if step_size()>0:
+			# Panel buttons still reach exact 15° alignments after free rotation.
+			var steps: float = game.heading/(PI/12)
+			game.heading = (floorf(steps*direction+0.00001)+1)*direction*(PI/12)
+		else:
+			game.heading += deg_to_rad(5*direction)
 	game.preview(game.plan.kind,game.heading)
 
 func dimensions() -> Vector3:
@@ -286,7 +295,7 @@ func refresh(plan: Plan):
 	if plan.touches_wood: info.text = "Timber in the way. Move the outline clear of the deck."
 	if not plan.valid: info.text = "Outside the clearing. Move, rotate or shrink the outline."
 	info.text += "\nWASD   Fly     Space / Ctrl   Up / down     Shift   Fast     Right drag   Look     Wheel   Fly closer / back"
-	info.text += "\nLeft drag   Place     Q / E   Rotate     Arrows   Nudge     G   Snap     F   Frame design     Home   Builder"
+	info.text += "\nLeft drag   Place     Hold Q / E   Free turn     Arrows   Nudge     G   Grid     F   Frame design     Home   Builder"
 	info.modulate = Color.WHITE if not place.disabled else Color("ffb3a5")
 	draw_surface(plan)
 	draw_grid()
@@ -312,7 +321,35 @@ func constrain_camera():
 	p.y = clampf(p.y,game.elevation(p)+0.5,110)
 	camera.position = p
 
+# Only a fresh press in the editor starts a turn. Holding E to open the
+# designer must not start spinning the blueprint.
+func start_turn(key: Key):
+	turn_key = key
+	turn_time = 0.0
+	rotate_by(0.5)
+
+func rotate_by(degrees: float):
+	var delta := deg_to_rad(degrees)*(1 if turn_key==KEY_Q else -1)
+	game.preview(game.plan.kind,wrapf(game.heading+delta,-PI,PI),true)
+
+func turn_preview(plan: Plan):
+	info.text = "%s    /    %.1f°    •    Release Q / E to check placement" % [Plan.NAMES[plan.kind],rad_to_deg(game.heading)]
+	info.modulate = Color.WHITE
+	draw_surface(plan)
+	draw_grid()
+
+func finish_turn():
+	if turn_key==KEY_NONE: return
+	turn_key = KEY_NONE
+	game.preview(game.plan.kind,game.heading)
+
 func fly(dt: float):
+	if turn_key!=KEY_NONE:
+		if Input.is_key_pressed(turn_key):
+			turn_time += dt
+			rotate_by(dt*lerpf(14,92,smoothstep(0.04,0.35,turn_time)))
+		else:
+			finish_turn()
 	info.position.y = get_viewport().get_visible_rect().size.y-134
 	var x := int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
 	var y := int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
@@ -380,9 +417,10 @@ func move_outline(point: Vector3):
 	var old: Vector3 = game.anchor
 	game.anchor = proposed
 	snap_anchor()
-	if old!=game.anchor: game.preview(game.plan.kind,game.heading)
+	if old!=game.anchor: game.preview(game.plan.kind,game.heading,turn_key!=KEY_NONE)
 
 func close():
+	turn_key = KEY_NONE
 	more.hide()
 	if not visible: return
 	lattice.clear_surfaces()
@@ -407,7 +445,6 @@ func snap_anchor():
 	if step_size()==0: return
 	game.anchor.x = snappedf(game.anchor.x,step_size())
 	game.anchor.z = snappedf(game.anchor.z,step_size())
-	game.heading = snappedf(game.heading,PI/12)
 
 func draw_grid():
 	lattice.clear_surfaces()
@@ -429,6 +466,7 @@ func draw_surface(plan: Plan):
 	ghost.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var last := PackedVector3Array()
 	var segments := 80 if plan.kind>=Plan.BASIC_COUNT else 30
+	if turn_key!=KEY_NONE: segments = mini(segments,36)
 	for row in range(segments+1):
 		var strip := PackedVector3Array()
 		for col in 17:

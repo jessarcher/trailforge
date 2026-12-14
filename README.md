@@ -188,7 +188,7 @@ Watch the rider through a turn. The bike leans farther than the torso, the rider
 
 ## Build trails with the free camera
 
-Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys.
+Press **B** to open the drone over bare ground, or hold **E** for half a second over a dirt pile. Click a design or use the number keys. You start with **1–6**, including Landing. Opening Day unlocks 7 and 8. After School Jam unlocks More.
 
 ![More trail designs and lip steepness in free camera mode](docs/drone.png)
 
@@ -221,7 +221,7 @@ Use **Lip steepness** to shape a takeoff from 60% to 220%. Start at 100% and tur
 
 1. Fly with **WASD**. Hold **Space** to climb, **Ctrl** to descend or **Shift** for speed. **Right drag** to look around and scroll to fly along the viewing direction. **F** frames your design and **Home** returns the camera to your builder. Moving the camera leaves the outline in place.
 2. Click the ground to move the outline there, or drag it with the left mouse button. Set the overall scale from **45% to 800%**. Adjust width, height or depth, length and crest or dip position independently. A berm's width is limited by the inside of its turn.
-3. Use **Q / E** to turn 15° and the arrow keys to nudge by 12.5 cm. The panel buttons turn 5° in free placement. **G** cycles through 0.25 m, 0.5 m and 1 m grid snapping and free placement. Short ticks around the centre show the spacing. With snapping on, positions and nudges follow the world grid and rotation snaps to 15°.
+3. Hold **Q / E** to rotate freely. Tap for a half-degree adjustment. **G** cycles through 0.25 m, 0.5 m and 1 m position grids and free placement. Dragging and arrow-key nudges keep your chosen angle. For exact turns, the panel buttons step to the next 15° mark on a grid or turn 5° in free placement.
 4. **Enter** places the outline and **Esc** cancels. Red means the design extends outside the clearing.
 5. Right-click inside the outline to spread scoops if the design needs dirt. Each guided deposit adds extra fill. The preview and guide show the full scoops needed. A default Fast tabletop on clear ground takes about 14 full scoops, a kicker about five and a roller about two. Small brushes can carry partial scoops. Freehand digging and timber costs stay the same. When the outline turns green, hold **E** over it for eight strokes. A bomb hole can usually be excavated immediately. Spare soil applies automatically to your next design on that map.
 6. **X** removes the guide and leaves the terrain as it is. **Z** undoes individual strokes, including the final one.
