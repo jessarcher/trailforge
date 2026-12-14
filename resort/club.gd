@@ -346,7 +346,7 @@ func tick(dt: float):
 					wear_drag = maxf(wear_drag,value)
 					surfaces.append([route.area,value])
 		c.dirty = true
-	if world.park.active or world.choosing or media.replaying: return
+	if world.park.active or world.choosing or world.removal.active or media.replaying: return
 	next -= dt
 	if next<=0 and people.size()<3:
 		next = 3

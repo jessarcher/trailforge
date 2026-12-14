@@ -132,6 +132,7 @@ func how_to_play():
 			["Find the line","On the ground, press %s to get off the bike. Press %s on foot. Build inside the gold outline. Fly with WASD, hold right mouse to look." % [keys.label("Design"),keys.label("Drone")]],
 			["Place a design","Start with 1–6, including Landing. Left-drag inside gold. Hold Q / E to turn freely. Enter places. Space centres 1.25 m apart downhill."],
 			["Fill and finish","Hold %s to dig beside the trail. Use %s inside the outline. Repeat until green, then hold %s inside to pack. %s cancels." % [keys.label("Dig"),keys.label("Deposit"),keys.label("Design"),keys.label("Cancel plan")]],
+			["Remove a build","Press 1 for the shovel, aim at a finished build and press %s. Hold %s to dig and level. Press %s to cancel or %s to undo." % [keys.label("Cancel plan"),keys.label("Dig"),keys.label("Cancel plan"),keys.label("Undo")]],
 			["Mix it up","Use %d builds and %d different designs. Try roller, Compact kicker, roller. Space them 7 m apart at 75%% scale and 65%% height." % [Season.FEATURES[chapter],Season.STYLES[chapter]]] ],
 		[
 			["Send a rider","Open Season and start your guest test. Watch the rider follow the gates. They must catch air, land safely and reach the finish."],

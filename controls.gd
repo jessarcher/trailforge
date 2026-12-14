@@ -50,7 +50,7 @@ func setup(config: ConfigFile, on_back: Callable):
 					keys[action] = code
 					break
 		var caption := Label.new()
-		caption.text = action
+		caption.text = "Cancel / remove" if action=="Cancel plan" else action
 		caption.custom_minimum_size.x = 120
 		grid.add_child(caption)
 		var b := Button.new()

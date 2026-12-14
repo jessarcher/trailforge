@@ -31,6 +31,11 @@ func run():
 	root.add_child(g)
 	g.set_process(false)
 	g._process(0)
+	check_removal(g)
+	g.career = load("res://career.gd").new()
+	g.career.path = ""
+	m.career = g.career
+	g.reset_map()
 	var r = g.resort
 	var c = g.career
 	var b = g.bike
@@ -159,3 +164,94 @@ func run():
 	c.path = ""
 	g.free()
 	quit(0 if passed else 1)
+
+func press(g, code):
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	g._input(key)
+
+func build_at(g, kind: int, at: Vector3, angle := 0.0, wood := false):
+	var plan = g.JumpPlan.new(g,at,angle,kind,1.0,true)
+	g.remember(plan.cells)
+	g.plan = plan
+	if wood: g.history.back().cost = 0
+	plan.finish(g,wood)
+	g.rebuild(plan.cells)
+	g.record_build()
+	g.clear_design()
+
+func dig_passes(g, count: int):
+	for i in count:
+		if not g.removal.active: return
+		g.cooldown = 0
+		g.buffered = -1
+		g.removal.step(g.removal.point)
+
+func check_removal(g):
+	var at := Vector3.ZERO
+	var c = g.career
+	var r = g.removal
+	var ground = g.heights.duplicate()
+	build_at(g,0,at)
+	var first = g.heights.duplicate()
+	var first_mask = g.packed.duplicate()
+	build_at(g,3,at,0.2)
+	var both = g.heights.duplicate()
+	g.eye.position = Vector3(0,g.elevation(at)+1.7,0)
+	g.eye.rotation = Vector3(-1.56,0,0)
+	press(g,KEY_X)
+	check(r.active and r.choices.size()==2 and r.feature_id==c.serial,"X targets newest overlapping feature")
+	dig_passes(g,2)
+	g.cooldown = 0
+	g.buffered = -1
+	r.step(Vector3.INF)
+	check(r.progress==3,"Keep digging if the shrinking build drops below the shovel ray")
+	check(g.heights!=both and r.saved_heights(g.heights)==both,"Dig progress stays out of autosaves")
+	press(g,KEY_X)
+	check(g.heights==both and not r.active,"X cancels and restores terrain")
+	press(g,KEY_X)
+	dig_passes(g,8)
+	check(g.heights==first and g.packed==first_mask and c.features.size()==1 and c.built==1,"Remove merged berm, keep roller")
+	press(g,KEY_Z)
+	check(g.heights==both and c.features.size()==2 and c.built==2,"Undo removal including career data")
+	press(g,KEY_X)
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	g._input(right)
+	check(r.active and r.feature_id==c.serial-1,"Select underlying roller")
+	dig_passes(g,8)
+	var only_berm = g.heights.duplicate()
+	r.begin(at)
+	dig_passes(g,8)
+	check(g.heights==ground and c.features.is_empty() and g.park.route.builds.is_empty(),"Original slope and route restored")
+	build_at(g,3,at,0.2)
+	check(g.heights==only_berm,"Existing berm unchanged when underlying build removed")
+	r.begin(at)
+	dig_passes(g,8)
+	build_at(g,7,at)
+	r.begin(at)
+	dig_passes(g,8)
+	check(g.heights==ground,"Fill a bomb hole")
+	build_at(g,5,at,0.35,true)
+	var boards = g.planks.duplicate()
+	r.begin(at)
+	dig_passes(g,8)
+	check(g.heights==ground and g.planks.is_empty(),"Remove timber and deck coordinates")
+	press(g,KEY_Z)
+	check(g.planks==boards and g.packed[r.index_at(at)]==2,"Restore deck on undo")
+	r.begin(at)
+	dig_passes(g,8)
+	g.pause_menu.set_god_mode(true)
+	build_at(g,1,at)
+	r.begin(at)
+	dig_passes(g,8)
+	check(c.extras.is_empty() and c.features.is_empty() and g.heights==ground,"Remove God Mode build without credit")
+	g.pause_menu.set_god_mode(false)
+	var old = g.JumpPlan.new(g,at,0,0)
+	old.finish(g)
+	r.begin(at)
+	dig_passes(g,8)
+	check(g.heights==ground and not r.active,"Clear old untracked patch")
+	g.reset_map()

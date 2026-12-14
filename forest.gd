@@ -7,6 +7,7 @@ const STEP = 0.125
 const FULL_EXTENT = HALF*STEP
 const START_EXTENT := 24.0
 var career := preload("res://career.gd").new()
+var removal := preload("res://removal.gd").new()
 var resort := preload("res://resort/club.gd").new()
 var park := preload("res://park.gd").new()
 var progress := preload("res://trail_progress.gd").new()
@@ -110,6 +111,7 @@ var notice := ""
 var notice_time := 0.0
 
 func _ready():
+	removal.game = self
 	if career.path!="": pause_menu.saves.select_paths(self)
 	map_id = career.load_game()
 	pause_menu.current_map = map_id
@@ -288,7 +290,7 @@ func build_meadow_indices():
 							meadow_samples.append(sample)
 						meadow_faces.append(lookup[sample])
 
-func rebuild(changes = null):
+func rebuild(changes = null, temporary := false):
 	if changes==null:
 		if meadows.is_empty():
 			for id in chunks.size():
@@ -307,7 +309,8 @@ func rebuild(changes = null):
 			for tx in range(maxi(0,(x-2)>>TILE_BITS),mini(TILES-1,(x+1)>>TILE_BITS)+1):
 				dirty[tz*TILES+tx] = true
 	if park.world and not course:
-		park.terrain_edited(dirty)
+		if temporary: park.outline.dirty = true
+		else: park.terrain_edited(dirty)
 		resort.village.ground_signs()
 	for id in dirty:
 		detailed[id] = true
@@ -461,6 +464,13 @@ func stroke(p: Vector3, mode: int) -> bool:
 		tools.scatter(Vector3(p.x,elevation(p),p.z),mode)
 	return true
 
+func shovel_target() -> Vector3:
+	for step in range(1,121):
+		var p := eye.position-eye.basis.z*step*0.05
+		if maxf(absf(p.x),absf(p.z))>EXTENT-STEP*2: break
+		if p.y<=elevation(p): return p
+	return Vector3.INF
+
 func _input(event):
 	if resort.media.replaying:
 		if event.is_action_pressed("ui_cancel"): resort.media.stop_clip()
@@ -471,6 +481,18 @@ func _input(event):
 			resort.yard.leave()
 			get_viewport().set_input_as_handled()
 		return
+	if removal.active:
+		if controls.pressed(event,"Cancel plan") or controls.pressed(event,"Undo"):
+			removal.cancel()
+			return
+		if controls.pressed(event,"Deposit"):
+			if removal.progress==0 and removal.choices.size()>1:
+				removal.selected = (removal.selected+1)%removal.choices.size()
+				removal.prepare()
+			return
+		if controls.pressed(event,"Drone") or controls.pressed(event,"Design"): return
+		if controls.pressed(event,"Park") or controls.pressed(event,"Bike lift") or event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_1,KEY_2,KEY_I,KEY_TAB]):
+			removal.cancel()
 	if event is InputEventKey and event.pressed and not event.echo and not choosing and not view.boarding and not park.active:
 		if event.keycode==KEY_TAB:
 			get_viewport().set_input_as_handled()
@@ -509,9 +531,12 @@ func _input(event):
 				career.announce("Win Opening Day to stock the tool shop." if level()==0 else controls.label("Park")+"   Bike park    /    Shop    •    Wooden axe   $100")
 			timber.equip(event.keycode==KEY_2)
 			return
-	if not bike.visible and controls.pressed(event,"Cancel plan") and plan:
-		clear_design()
-		wait_release = true
+	if not bike.visible and controls.pressed(event,"Cancel plan"):
+		if plan:
+			clear_design()
+			wait_release = true
+		elif not timber.equipped and not park.active:
+			removal.begin(shovel_target())
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -569,7 +594,8 @@ func _input(event):
 		cooldown = stroke_time
 	if controls.pressed(event,"Undo") and history:
 		var last = history.pop_back()
-		if not course: career.undo(map_id,last.get("feature",-1))
+		if last.has("removed"): removal.restore(last)
+		else: career.undo(map_id,last.get("feature",-1))
 		for j in last.cells.size():
 			var i: int = last.cells[j]
 			heights[i] = last.y[j]
@@ -624,7 +650,7 @@ func _process(dt):
 	hints.visible = full and not choosing and not view.boarding and (bike.visible or timber.equipped or not guide.visible)
 	hints.position.y = size.y-(92 if bike.visible else 70)
 	guide.position = Vector2((size.x-guide.size.x)/2,size.y-180)
-	guide.visible = guide.visible and full and not timber.equipped
+	guide.visible = guide.visible and (full or removal.active) and not timber.equipped
 	alerts.visible = alerts.visible and full and not choosing and not bike.visible
 	fps.visible = full and pause_menu.show_fps.button_pressed
 	fps.offset_top = hud.position.y if choosing and progress.visible else 20
@@ -733,20 +759,30 @@ func tick(dt):
 	hints.visible = not guide.visible
 	alerts.visible = notice_time>0 or (not pause_menu.god_mode and scoops.size()==scoop_limit)
 	alerts.text = notice if notice_time>0 else "Shovel full    •    %s to place" % controls.label("Deposit")
-	var hit := false
-	for step in range(1,121):
-		var p := eye.position-eye.basis.z*step*0.05
-		if maxf(absf(p.x),absf(p.z))>EXTENT-STEP*2:
-			break
-		if p.y>elevation(p):
-			continue
+	if not controls.held("Dig"): removal.wait_release = false
+	var p := shovel_target()
+	if p.is_finite():
 		marker.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 		for j in 65:
 			var v := p+Vector3(cos(j*TAU/64),0,sin(j*TAU/64))*dig_radius
 			v.y = elevation(v)+0.035
 			marker.surface_add_vertex(v)
 		marker.surface_end()
-		hit = true
+	if removal.active:
+		alerts.hide()
+		removal.step(p)
+		if removal.active: removal.describe()
+		return
+	if p.is_finite():
+		if removal.wait_release:
+			buffered = 0
+			return
+		if not plan and packed[removal.index_at(p)] and notice_time<=0:
+			var ids := removal.candidates(p)
+			if not ids.is_empty():
+				var label: String = JumpPlan.NAMES[removal.feature(ids[0]).kind] if ids[0]>=0 else "connected patch"
+				alerts.visible = true
+				alerts.text = controls.label("Cancel plan")+"   Remove "+label
 		if controls.held("Design"):
 			design_action(p,dt)
 		elif cooldown<=0:
@@ -756,8 +792,7 @@ func tick(dt):
 				buffered = 0
 			if (mode or controls.held("Smooth")) and stroke(p,mode):
 				cooldown = stroke_time
-		break
-	if not hit:
+	else:
 		hold = 0
 
 func setup_guide():
@@ -1072,6 +1107,7 @@ func step_bob(dt: float, distance: float, speed: float) -> float:
 	return sin(bob_phase)*bob_amplitude*pause_menu.bob.value/100.0
 
 func start_ride(index: int, colours: Array, person := 0, fit := 1):
+	removal.cancel()
 	set_flight(false)
 	park.cancel()
 	var starting := not bike.visible
@@ -1121,6 +1157,8 @@ func stop_ride(animate := true):
 	wait_release = true
 
 func reset_map():
+	removal.cancel()
+	if course: career.clear_extras(map_id)
 	set_flight(false)
 	if not switching and not course:
 		park.reset_map()
@@ -1210,6 +1248,7 @@ func make_terrain():
 func switch_map(index: int):
 	if not pause_menu.god_mode and not career.available(index): return
 	if index<0 or index>=pause_menu.MAPS.size(): return
+	removal.cancel()
 	resort.media.frames.clear()
 	park.cancel()
 	park.message = ""
@@ -1231,6 +1270,7 @@ func switch_map(index: int):
 	stop_ride(false)
 	clear_design()
 	if course:
+		career.clear_extras(map_id)
 		course.free()
 		course = null
 	else:
@@ -1337,9 +1377,10 @@ func build_timber():
 	notice_time = 3
 
 func record_build():
-	if course or pause_menu.god_mode: return
 	plan.recipe[11] = int(history.back().has("cost"))
-	history.back().feature = career.complete(map_id,plan)
+	var sandbox := course!=null or pause_menu.god_mode
+	history.back().feature = career.complete(map_id,plan,sandbox)
+	if sandbox: return
 	resort.built(plan,history.back().has("cost"))
 	career.save(self)
 

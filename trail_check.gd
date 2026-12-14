@@ -40,7 +40,15 @@ static func survey(career, map: int):
 	var slot: int = career.club.slots.get(map,0)
 	var area := boundary(chapter,percent(career,map,chapter))
 	area.position.x += [0,-43,43][slot]
-	var previous: Dictionary = career.park.routes.get(map,{})
+	career.park.routes[map] = route_for(career,map,area,career.park.routes.get(map,{}))
+	# An edit can land in a different plot from the one currently selected.
+	for i in 3:
+		var key := map*3+i
+		if i==slot or not career.club.alternates.has(key): continue
+		var other: Dictionary = career.club.alternates[key]
+		if other.has("area"): career.club.alternates[key] = route_for(career,map,other.area,other)
+
+static func route_for(career, map: int, area: Rect2, previous: Dictionary) -> Dictionary:
 	var ids := []
 	var styles := {}
 	# Newest wins if a feature has been rebuilt on the same spot.
@@ -53,7 +61,7 @@ static func survey(career, map: int):
 		ids.append(id)
 		styles[f.kind] = true
 	ids.sort_custom(func(a,b): return career.features[a].center.z>career.features[b].center.z)
-	if previous.get("area")==area and previous.builds==ids: return
+	if previous.get("area")==area and previous.builds==ids: return previous
 	var anchors := [Vector3(area.get_center().x,0,area.end.y)]
 	for id in ids: anchors.append(career.features[id].center)
 	anchors.append(Vector3(area.get_center().x,0,area.position.y))
@@ -76,5 +84,5 @@ static func survey(career, map: int):
 				last_gate = length
 	if length-last_gate<7 and not gates.is_empty(): gates.resize(gates.size()-1)
 	gates.append(points.size()-1)
-	career.park.routes[map] = {"area":area,"builds":ids,"styles":styles.size(),
+	return {"area":area,"builds":ids,"styles":styles.size(),
 		"points":points,"length":length,"gates":gates,"yaw":0.0}

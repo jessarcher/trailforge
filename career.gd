@@ -12,6 +12,8 @@ var serial := 0
 const Check = preload("res://trail_check.gd")
 var pending := {}
 var features := {}
+# God Mode builds can be removed without counting towards the season.
+var extras := {}
 var local_rides := [0,0,0]
 var path := "user://trailforge-v1.save"
 var dirty := false
@@ -28,18 +30,27 @@ func announce(message: String, duration := 2.5):
 	toast = message
 	toast_time = duration
 
-func complete(map: int, plan) -> int:
+func complete(map: int, plan, sandbox := false) -> int:
 	dirty = true
 	serial += 1
+	var feature := {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan),
+		"recipe":plan.recipe.duplicate(),"merge":plan.merge}
+	if sandbox:
+		extras[serial] = feature
+		return serial
 	built += 1
 	# Store a compact footprint, independent of the editor's undo stack.
 	pending[serial] = {"map":map,"center":plan.center,"forward":plan.forward,"size":plan.size,
 		"turn":plan.turn,"radius":plan.bend_radius,"distance":0.0}
-	features[serial] = {"map":map,"kind":plan.kind,"center":plan.center,"box":Check.footprint(plan),"recipe":plan.recipe.duplicate()}
+	features[serial] = feature
 	Check.survey(self,map)
 	return serial
 
 func undo(map: int, id: int):
+	if extras.has(id) and extras[id].map==map:
+		extras.erase(id)
+		dirty = true
+		return
 	if features.has(id) and features[id].map==map:
 		features.erase(id)
 		Check.survey(self,map)
@@ -49,7 +60,12 @@ func undo(map: int, id: int):
 		built -= 1
 		dirty = true
 
+func clear_extras(map: int):
+	for id in extras.keys():
+		if extras[id].map==map: extras.erase(id)
+
 func reset_map(map: int):
+	clear_extras(map)
 	for slot in 3:
 		club.alternates.erase(map*3+slot)
 		if club.trails.has(map*3+slot): club.trails[map*3+slot].open = false
@@ -97,11 +113,12 @@ func snapshot(world):
 	var y := PackedFloat32Array()
 	var mask := PackedByteArray()
 	var tiles: Array = world.detailed.keys()
+	var terrain: PackedFloat32Array = world.removal.saved_heights(world.heights)
 	for id in tiles:
 		var base: int = (id%world.TILES)*world.TILE+floori(float(id)/world.TILES)*world.TILE*world.N
 		for row in world.TILE+1:
 			var start: int = base+row*world.N
-			y.append_array(world.heights.slice(start,start+world.TILE+1))
+			y.append_array(terrain.slice(start,start+world.TILE+1))
 			mask.append_array(world.packed.slice(start,start+world.TILE+1))
 	archived[world.map_id] = {"tiles":tiles,"y":y,"mask":mask,"logs":world.timber.logs,
 		"felled":world.timber.felled.duplicate(),"boards":world.planks.duplicate(),
@@ -137,6 +154,7 @@ func load_game() -> int:
 	serial = data.serial
 	pending = data.pending
 	features = data.get("features",{})
+	extras = data.get("extras",{})
 	# Slots from the original career only tracked the total. Credit rides
 	# where the venue is known, and any completed legacy final trails.
 	local_rides = data.get("local_rides",[ridden if stage<=1 else 0,0,0])
@@ -164,7 +182,7 @@ func save(world):
 	var file := FileAccess.open_compressed(path+".new",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	if file:
 		file.store_var({"version":1,"stage":stage,"ridden":ridden,"built":built,"serial":serial,
-			"club":club,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
+			"club":club,"extras":extras,"pending":pending,"features":features,"local_rides":local_rides,"map":0 if world.course else world.map_id,"maps":archived,"park":park})
 		var ok := file.get_error()==OK
 		file.close()
 		if ok and DirAccess.rename_absolute(path+".new",path)==OK:
